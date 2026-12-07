@@ -107,15 +107,25 @@ func _merge(root: Node3D, parts: Array[MeshInstance3D]) -> ArrayMesh:
 		var mesh: Mesh = mi.mesh
 		if mesh == null:
 			continue
+		var sk: Skeleton3D = null
+		var mats: Array[Transform3D] = []
 		if mi.skin != null:
-			var baked: ArrayMesh = mi.bake_mesh_from_current_skeleton_pose()
-			if baked and baked.get_surface_count() > 0:
-				mesh = baked
-		var xf: Transform3D = inv * mi.global_transform
+			sk = mi.get_node_or_null(mi.skeleton) as Skeleton3D
+			if sk == null:
+				sk = mi.get_parent() as Skeleton3D
+			if sk:
+				for bi in mi.skin.get_bind_count():
+					var bone := mi.skin.get_bind_bone(bi)
+					if bone < 0:
+						bone = sk.find_bone(mi.skin.get_bind_name(bi))
+					mats.append(sk.get_bone_global_pose(maxi(bone, 0)) * mi.skin.get_bind_pose(bi))
+		var xf: Transform3D = inv * (sk.global_transform if sk else mi.global_transform)
 		for s in mesh.get_surface_count():
 			var a: Array = mesh.surface_get_arrays(s)
 			if a.is_empty() or a[Mesh.ARRAY_VERTEX] == null:
 				continue
+			if sk and not mats.is_empty() and a[Mesh.ARRAY_BONES] != null and a[Mesh.ARRAY_WEIGHTS] != null:
+				a = _skin(a, mats)
 			var mat: Material = mi.get_active_material(s)
 			if mat == null:
 				mat = mesh.surface_get_material(s)
@@ -161,6 +171,45 @@ func _merge(root: Node3D, parts: Array[MeshInstance3D]) -> ArrayMesh:
 			sm.vertex_color_use_as_albedo = true
 			nm = sm
 		out.surface_set_material(out.get_surface_count() - 1, nm)
+	return out
+
+func _skin(a: Array, mats: Array[Transform3D]) -> Array:
+	## Skinning CPU : applique la pose courante du squelette aux sommets.
+	var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ns = a[Mesh.ARRAY_NORMAL]
+	var bo: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var we: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var per := bo.size() / maxi(vs.size(), 1)
+	var ov := PackedVector3Array()
+	var on := PackedVector3Array()
+	ov.resize(vs.size())
+	on.resize(vs.size())
+	for k in vs.size():
+		var p := Vector3.ZERO
+		var nn := Vector3.ZERO
+		var tw := 0.0
+		for j in per:
+			var w := we[k * per + j]
+			if w <= 0.0:
+				continue
+			var bi := bo[k * per + j]
+			if bi < 0 or bi >= mats.size():
+				continue
+			var m: Transform3D = mats[bi]
+			p += (m * vs[k]) * w
+			if ns != null:
+				nn += (m.basis * (ns as PackedVector3Array)[k]) * w
+			tw += w
+		if tw <= 0.0:
+			p = vs[k]
+			nn = (ns as PackedVector3Array)[k] if ns != null else Vector3.UP
+		else:
+			p /= tw
+		ov[k] = p
+		on[k] = nn.normalized()
+	var out := a.duplicate()
+	out[Mesh.ARRAY_VERTEX] = ov
+	out[Mesh.ARRAY_NORMAL] = on
 	return out
 
 func _lod(full: ArrayMesh) -> ArrayMesh:
