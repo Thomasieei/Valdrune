@@ -296,14 +296,14 @@ func _sea() -> void:
 	p.position.y = -0.25
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
-	for k in 9:
+	for k in 6:
 		var cl := mesh_of("cloud_big" if k % 2 == 0 else "cloud_small")
 		if cl == null: continue
 		var ci := MeshInstance3D.new()
 		ci.mesh = cl
 		ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ci.position = Vector3(rng.randf_range(-40, 40), rng.randf_range(7, 10), rng.randf_range(-36, 36))
-		ci.scale = Vector3.ONE * rng.randf_range(2.0, 3.2)
+		ci.position = Vector3(rng.randf_range(-40, 40), rng.randf_range(16, 19), rng.randf_range(-36, 36))
+		ci.scale = Vector3.ONE * rng.randf_range(1.2, 1.8)
 		ci.set_meta("v", rng.randf_range(0.25, 0.6))
 		ci.add_to_group("cloud")
 		add_child(ci)
