@@ -86,11 +86,10 @@ func bake(progress: Callable) -> void:
 				ap.play(anim)
 				ap.seek(ln * float(f) / WALK_F if f < WALK_F else 0.3, true)
 				ap.pause()
-			await get_tree().process_frame
-			await get_tree().process_frame
 			var full := _merge(m, parts)
 			frames.append([full, _lod(full)])
 			progress.call(float(ti * NF + f + 1) / float(TYPES.size() * NF), "Préparation des armées…")
+		await get_tree().process_frame
 		var h := 2.2
 		var fm: Mesh = frames[NF - 1][0]
 		if fm and fm.get_surface_count() > 0:

@@ -12,6 +12,7 @@ func _ready() -> void:
 	_env()
 	hud = Hud.new()
 	add_child(hud)
+	get_viewport().disable_3d = true
 	hud.set_loading(0.02, "Génération du monde…")
 	await get_tree().process_frame
 	map = HexMap.new()
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_icons()
 	hud.add_units.connect(_on_add_units)
 	hud.overview_pressed.connect(rig.overview)
+	get_viewport().disable_3d = false
 	hud.hide_loading()
 
 func _env() -> void:
