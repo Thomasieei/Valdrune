@@ -273,7 +273,14 @@ func _mm(mesh: Mesh, xs: Array, shadows: bool, mat: Material = null) -> void:
 func _flush() -> void:
 	for name in _deco.keys():
 		var flat: bool = name.begins_with("hex_") or name.begins_with("water") or name == "building_grain"
-		_mm(mesh_of(name), _deco[name], not flat)
+		var mesh := mesh_of(name)
+		var ov: Material = null
+		# l'herbe KayKit est vert-jaune : on la ramène vers un vert prairie franc
+		if mesh and (name == "hex_grass" or name.begins_with("hills_")) and mesh.surface_get_material(0) is StandardMaterial3D:
+			var gm2: StandardMaterial3D = (mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+			gm2.albedo_color = Color(0.66, 0.97, 0.58)
+			ov = gm2
+		_mm(mesh, _deco[name], not flat, ov)
 	var gm := StandardMaterial3D.new()
 	gm.albedo_color = Color(1.0, 0.78, 0.22)
 	gm.metallic = 0.75

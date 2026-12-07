@@ -54,7 +54,7 @@ func _env() -> void:
 	env.fog_light_color = Color(0.76, 0.84, 0.93)
 	env.fog_density = 0.0035
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.3
+	env.adjustment_saturation = 1.15
 	env.adjustment_contrast = 1.12
 	var we := WorldEnvironment.new()
 	we.environment = env
