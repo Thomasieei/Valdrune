@@ -193,10 +193,10 @@ func spawn(total: int) -> void:
 	rng.seed = 42
 	var per_team := int(total / 4.0 / SQ) * SQ
 	n = per_team * 4
-	for arr in [px, pz, vx, vz, hd, ph, sx, sz]:
-		(arr as PackedFloat32Array).resize(n)
-	for arr in [team, typ, squad, slot]:
-		(arr as PackedInt32Array).resize(n)
+	px.resize(n); pz.resize(n); vx.resize(n); vz.resize(n)
+	hd.resize(n); ph.resize(n); sx.resize(n); sz.resize(n)
+	team.resize(n); typ.resize(n); squad.resize(n); slot.resize(n)
+	sx.fill(0.0); sz.fill(0.0)
 	var per_type := PackedInt32Array()
 	per_type.resize(TYPES.size())
 	var u := 0
