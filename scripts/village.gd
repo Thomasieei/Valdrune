@@ -210,6 +210,16 @@ func put(path: String, xf: Transform3D) -> void:
 		_scatter[path] = []
 	_scatter[path].append(xf)
 
+var _decor_mm: Array[MultiMesh] = []
+
+# un chantier nettoie le terrain : rochers, buissons et herbes sous l'emprise disparaissent
+func clear_decor(r: Rect2) -> void:
+	for mm in _decor_mm:
+		for k in mm.instance_count:
+			var o := mm.get_instance_transform(k).origin
+			if r.has_point(Vector2(o.x, o.z)):
+				mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3.ONE * 0.001), o - Vector3(0, 5, 0)))
+
 func _flush() -> void:
 	for path in _scatter.keys():
 		var m := mesh(path)
@@ -221,6 +231,8 @@ func _flush() -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = m
 		mm.instance_count = xs.size()
+		if not (path.contains("/village/") or path.contains("Tree") or path.contains("Pine")):
+			_decor_mm.append(mm)
 		for k in xs.size():
 			mm.set_instance_transform(k, xs[k])
 		var mi := MultiMeshInstance3D.new()
@@ -1260,6 +1272,7 @@ func place_site(kind: String, at: Vector3) -> Site:
 	s.finished.connect(_on_site_done)
 	sites.append(s)
 	blocked.append(_ghost_rect_for(kind, at))
+	clear_decor(_ghost_rect_for(kind, at))
 	# les villageois libres les plus proches viennent construire
 	var free := villagers.filter(func(v): return not v.ordered and v.task != "build")
 	free.sort_custom(func(a, c): return a.global_position.distance_to(at) < c.global_position.distance_to(at))
@@ -2674,6 +2687,7 @@ func build_trace(kind: String, pts: Array, dir: Vector3, items: Array) -> void:
 		var p1: Vector3 = pts[i + 1]
 		var r := Rect2(minf(p0.x, p1.x) - 0.45, minf(p0.z, p1.z) - 0.45, absf(p0.x - p1.x) + 0.9, absf(p0.z - p1.z) + 0.9)
 		blocked.append(r)
+		clear_decor(r)
 		wall_segs.append({"rect": r, "site": s, "seg": i, "a": p0, "dir": dir, "kind": kind, "gate": false})
 	var free := villagers.filter(func(v): return not v.ordered and v.task != "build")
 	free.sort_custom(func(x, y): return x.global_position.distance_to(c) < y.global_position.distance_to(c))
@@ -2761,10 +2775,10 @@ func _autotest_lot1() -> void:
 	pass
 	for k in res.keys():
 		res[k] = 5000 if k != "pieces" else 0
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(2.0, true, false, true).timeout
 	_on_bar("village")
 	print("AUTOTEST vue menu")
-	await get_tree().create_timer(10.0).timeout
+	await get_tree().create_timer(40.0, true, false, true).timeout
 	hud.close_build_menu()
 	var plan := [["archerie", Vector3(-22, 0, 30)], ["ecurie", Vector3(-36, 0, 32)], ["scierie", Vector3(-24, 0, 46)], ["taverne", Vector3(10, 0, 30)],
 		["marche", Vector3(10, 0, 46)], ["arene", Vector3(-6, 0, 58)], ["champ", Vector3(26, 0, 46)], ["champ", Vector3(36, 0, 46)]]
@@ -2790,9 +2804,9 @@ func _autotest_lot1() -> void:
 	_cancel_place()
 	# chantier visible un instant, puis achèvement pour la revue
 	rig.focus_on(Vector3(-22, 0, 32))
-	rig.target_dist = 30.0
+	rig.target_dist = 30.0; rig.dist = 30.0
 	print("AUTOTEST vue chantiers")
-	await get_tree().create_timer(14.0).timeout
+	await get_tree().create_timer(40.0, true, false, true).timeout
 	for s in sites:
 		if not s.done:
 			s.add_work(9999.0)
@@ -2808,12 +2822,12 @@ func _autotest_lot1() -> void:
 		for m in made:
 			if m[0] == v[0]:
 				rig.focus_on((m[1] as Site).global_position + Vector3(0, 0, 1))
-				rig.target_dist = float(v[1])
+				rig.target_dist = float(v[1]); rig.dist = float(v[1])
 				break
-		await get_tree().create_timer(1.0).timeout
+		await get_tree().create_timer(2.0, true, false, true).timeout
 		print("AUTOTEST vue %s" % v[0])
-		await get_tree().create_timer(12.0).timeout
+		await get_tree().create_timer(40.0, true, false, true).timeout
 	rig.focus_on(Vector3(-22, 0, 19))
-	rig.target_dist = 26.0
-	await get_tree().create_timer(1.0).timeout
+	rig.target_dist = 26.0; rig.dist = 26.0
+	await get_tree().create_timer(2.0, true, false, true).timeout
 	print("AUTOTEST vue remparts")

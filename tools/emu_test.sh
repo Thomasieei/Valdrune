@@ -14,7 +14,7 @@ cap() { adb exec-out screencap -p > "emu/$1.png"; }
 sleep 15; cap 00_chargement
 for v in menu chantiers archerie ecurie scierie taverne marche arene champ remparts; do
   for i in $(seq 1 90); do adb logcat -d | grep -q "AUTOTEST vue $v" && break; sleep 4; done
-  sleep 6; cap "vue_$v"
+  sleep 25; cap "vue_$v"
 done
 adb logcat -d > emu/logcat_full.txt
 grep -E "PERF |AUTOTEST" emu/logcat_full.txt | tail -60 > emu/fps.txt
