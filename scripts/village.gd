@@ -37,9 +37,9 @@ func _ready() -> void:
 	_flush()
 	rig = CamRig.new()
 	rig.MIN_D = 14.0; rig.MAX_D = 95.0; rig.BOUND = 55.0; rig.NEAR_D = 27.0; rig.FAR_D = 78.0
-	rig.dist = 27.0; rig.target_dist = 27.0
+	rig.dist = 21.0; rig.target_dist = 21.0
 	add_child(rig)
-	rig.setup(Vector3(0, 0, 6))
+	rig.setup(COURT + Vector3(-2, 0, 2))
 	rig.sun = sun
 	hud.overview_pressed.connect(rig.overview)
 	var ic := MeshInstance3D.new()
@@ -230,7 +230,7 @@ func _village() -> void:
 	# [x, z, largeur(m), profondeur(m), étages]
 	var houses := [
 		[-17.0, -7.0, 6, 8, 2], [-5.0, -17.0, 8, 8, 2], [10.0, -16.0, 6, 6, 1],
-		[19.0, -3.0, 6, 8, 2], [16.0, 13.0, 4, 6, 1], [-16.0, 11.0, 6, 6, 2],
+		[16.0, 14.0, 4, 6, 1], [-16.0, 11.0, 6, 6, 2],
 		[-27.0, 2.0, 4, 4, 1], [-4.0, 19.0, 4, 6, 1],
 	]
 	for h in houses:
@@ -238,6 +238,7 @@ func _village() -> void:
 		var a := atan2(-pos.x, -pos.z)        # façade (+z local) tournée vers la place
 		a = roundf(a / (PI / 2.0)) * (PI / 2.0)
 		_house(pos, a, int(h[2]), int(h[3]), int(h[4]))
+	_barracks()
 	# vie sur la place
 	put(V % "Prop_Wagon", Transform3D(Basis(Vector3.UP, 0.7), Vector3(5.5, 0, 3.5)))
 	for k in 7:
@@ -252,7 +253,7 @@ func _village() -> void:
 		put(V % "Prop_WoodenFence_Single", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(21, 0, 23 + i * 2.0)))
 	blocked.append(Rect2(21, 22, 15, 14))
 
-func _house(o: Vector3, rot: float, w: int, d: int, floors: int) -> void:
+func _house(o: Vector3, rot: float, w: int, d: int, floors: int, style := "") -> void:
 	var B := Basis(Vector3.UP, rot)
 	var W := w / 2.0
 	var D := d / 2.0
@@ -273,7 +274,16 @@ func _house(o: Vector3, rot: float, w: int, d: int, floors: int) -> void:
 				var xf := Transform3D(B * sb, o + B * lp)
 				var piece := ""
 				var win := false
-				if f == 0:
+				if style == "caserne":
+					if not door_done and float(s[1]) == 0.0 and c == cells / 2 and f == 0:
+						piece = "Wall_UnevenBrick_Door_Round"
+						door_done = true
+					elif rng.randf() < 0.4:
+						piece = "Wall_UnevenBrick_Window_Thin_Round"
+						put(V % "Window_Thin_Round1", xf)
+					else:
+						piece = "Wall_UnevenBrick_Straight"
+				elif f == 0:
 					if not door_done and float(s[1]) == 0.0 and c == cells / 2:
 						piece = "Wall_UnevenBrick_Door_Round"
 						door_done = true
@@ -300,7 +310,7 @@ func _house(o: Vector3, rot: float, w: int, d: int, floors: int) -> void:
 		for cx in [-1, 1]:
 			for cz in [-1, 1]:
 				var cp := Vector3(cx * W, y, cz * D)
-				put(V % ("Corner_Exterior_Brick" if f == 0 else "Corner_Exterior_Wood"), Transform3D(B * Basis(Vector3.UP, atan2(float(cx), float(cz)) - PI / 4), o + B * cp))
+				put(V % ("Corner_Exterior_Brick" if f == 0 or style == "caserne" else "Corner_Exterior_Wood"), Transform3D(B * Basis(Vector3.UP, atan2(float(cx), float(cz)) - PI / 4), o + B * cp))
 	# toit
 	var roof := "Roof_RoundTiles_%dx%d" % [w, d]
 	if mesh(V % roof) == null:
@@ -315,6 +325,145 @@ func _house(o: Vector3, rot: float, w: int, d: int, floors: int) -> void:
 	put(V % gable, Transform3D(B * Basis(Vector3.UP, PI), o + B * Vector3(0, top, -D)))
 	if rng.randf() < 0.75:
 		put(V % "Prop_Chimney", Transform3D(B, o + B * Vector3(W * 0.45, top + 0.6, D * 0.35)))
+
+const P := "res://assets/q/props/%s.gltf"
+const COURT := Vector3(20, 0, -4)
+
+func _barracks() -> void:
+	## Caserne : long bâtiment de pierre, cour clôturée, mannequins, râteliers, bannières.
+	_house(Vector3(31, 0, -4), -PI / 2, 6, 10, 2, "caserne")
+	for i in 4:
+		put(V % "Prop_WoodenFence_Single", Transform3D(Basis(), Vector3(16.5 + i * 2.06, 0, -11.5)))
+		put(V % "Prop_WoodenFence_Single", Transform3D(Basis(), Vector3(16.5 + i * 2.06, 0, 3.5)))
+	for i in 7:
+		if i == 3:
+			continue
+		put(V % "Prop_WoodenFence_Single", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(15.4, 0, -10.5 + i * 2.06)))
+	blocked.append(Rect2(15, -12, 11, 16))
+	for k in 3:
+		put(P % "Dummy", Transform3D(Basis(Vector3.UP, PI), Vector3(18.0 + k * 2.4, 0, 1.2)))
+	put(P % "WeaponStand", Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(24.2, 0, -9.5)))
+	put(P % "WeaponStand", Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(24.2, 0, 1.8)))
+	put(P % "Barrel", Transform3D(Basis(), Vector3(24.3, 0, -1.6)))
+	put(P % "Crate_Wooden", Transform3D(Basis(Vector3.UP, 0.4), Vector3(24.1, 0, -3.0)))
+	put(P % "Anvil", Transform3D(Basis(Vector3.UP, 0.8), Vector3(16.6, 0, -10.3)))
+	for z in [-8.0, 0.0]:
+		put(P % "Banner_1", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(25.15, 5.4, z)))
+		put(P % "Banner_1_Cloth", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(25.15, 5.4, z - 0.8)))
+
+func _tint_outfit(root: Node3D, col: Color, metal_acc: bool, hide_hood: bool) -> void:
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var nm := String(mi.name)
+		if hide_hood and nm.contains("Hood"):
+			mi.visible = false
+			continue
+		if not (nm.contains("Ranger") or nm.contains("Peasant")):
+			continue
+		for s2 in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(s2)
+			if not (m is StandardMaterial3D):
+				continue
+			var mn := String(m.resource_name)
+			if mn.contains("Regular") or mn.contains("Superhero"):
+				continue
+			var d: StandardMaterial3D = (m as StandardMaterial3D).duplicate()
+			if metal_acc and (nm.contains("Pauldron") or nm.contains("Bracer")):
+				d.albedo_color = Color(0.72, 0.74, 0.8)
+				d.metallic = 0.85
+				d.roughness = 0.3
+			else:
+				d.albedo_color = col
+			mi.set_surface_override_material(s2, d)
+
+func _grip(sk: Skeleton3D, bone: String, m: Mesh, xf: Transform3D) -> void:
+	if m == null or sk.find_bone(bone) < 0:
+		return
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = bone
+	sk.add_child(ba)
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.transform = xf
+	ba.add_child(mi)
+
+func _spear_mesh() -> Mesh:
+	if _mesh.has("spear"):
+		return _mesh["spear"]
+	var am := ArrayMesh.new()
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.022; cy.bottom_radius = 0.026; cy.height = 2.6; cy.radial_segments = 6; cy.rings = 1
+	var a := cy.get_mesh_arrays()
+	var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	for i in vs.size():
+		vs[i] += Vector3(0, 0.75, 0)
+	a[Mesh.ARRAY_VERTEX] = vs
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.42, 0.28, 0.16)
+	wood.roughness = 0.8
+	am.surface_set_material(0, wood)
+	var tip := mesh(P % "Sword_Bronze")
+	if tip:
+		for s3 in tip.get_surface_count():
+			var ta: Array = tip.surface_get_arrays(s3)
+			var tv: PackedVector3Array = ta[Mesh.ARRAY_VERTEX]
+			for i in tv.size():
+				tv[i] = tv[i] * Vector3(0.55, 0.38, 0.55) + Vector3(0, 2.1, 0)
+			ta[Mesh.ARRAY_VERTEX] = tv
+			for k in [Mesh.ARRAY_TANGENT]:
+				ta[k] = null
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ta)
+			am.surface_set_material(am.get_surface_count() - 1, tip.surface_get_material(s3))
+	_mesh["spear"] = am
+	return am
+
+const TEAM := Color(0.62, 0.74, 1.15)
+const GRIP := Transform3D(Basis.from_euler(Vector3(PI / 2, 0, 0)), Vector3(0, 0.09, 0.03))
+
+func make_soldier(kind: String) -> Node3D:
+	var male := rng.randf() < 0.75
+	var outfit := ("Male_" if male else "Female_") + ("Peasant" if kind == "piquier" else "Ranger")
+	var p := make_person(outfit, male, 1 if kind == "guerrier" else -1)
+	_tint_outfit(p, TEAM, true, kind == "guerrier")
+	var sk: Skeleton3D = p.find_children("*", "Skeleton3D", true, false)[0]
+	match kind:
+		"guerrier":
+			_grip(sk, "hand_r", mesh(P % "Sword_Bronze"), GRIP)
+			_grip(sk, "lowerarm_l", mesh(P % "Shield_Wooden"), Transform3D(Basis.from_euler(Vector3(0, -PI / 2, 0)), Vector3(0.08, 0.14, 0)))
+		"piquier":
+			_grip(sk, "hand_r", _spear_mesh(), GRIP)
+	return p
+
+func _soldiers() -> void:
+	# piquiers en rang
+	for r in 2:
+		for c in 5:
+			var s := make_soldier("piquier")
+			add_child(s)
+			s.position = Vector3(17.6 + c * 1.15, 0, -9.6 + r * 1.3)
+			_play(s, "Idle_Loop")
+	# duels d'entraînement
+	var duels := [[Vector3(17.6, 0, -4.0), Vector3(19.0, 0, -4.0)], [Vector3(21.4, 0, -3.2), Vector3(22.8, 0, -3.2)]]
+	for d in duels:
+		var a := make_soldier("guerrier")
+		add_child(a)
+		a.position = d[0]
+		a.rotation.y = PI / 2
+		_play(a, "Sword_Regular_Combo")
+		var b := make_soldier("guerrier")
+		add_child(b)
+		b.position = d[1]
+		b.rotation.y = -PI / 2
+		_play(b, "Sword_Block")
+	# frappe sur les mannequins
+	for k in 3:
+		var w := make_soldier("guerrier")
+		add_child(w)
+		w.position = Vector3(18.0 + k * 2.4, 0, 2.35 - 1.25)
+		w.position.z = 0.0
+		w.rotation.y = 0.0
+		_play(w, ["Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C"][k])
 
 # ------------------------------------------------------------------ nature
 func _nature() -> void:
@@ -450,7 +599,7 @@ func _attach(sk: Skeleton3D, m: Mesh, skin: Skin, mat: Material = null) -> void:
 	if mat:
 		mi.material_override = mat
 
-func make_person(outfit: String, male: bool) -> Node3D:
+func make_person(outfit: String, male: bool, hair := -1) -> Node3D:
 	var ps: PackedScene = load(C % outfit)
 	var root: Node3D = ps.instantiate()
 	for a in root.find_children("*", "AnimationPlayer", true, false):
@@ -473,7 +622,7 @@ func make_person(outfit: String, male: bool) -> Node3D:
 			_attach(sk, mi.mesh, mi.skin)
 	base.queue_free()
 	# cheveux / barbe (sauf capuche du rôdeur)
-	if not outfit.contains("Ranger"):
+	if hair == 1 or (hair == -1 and not outfit.contains("Ranger")):
 		var hairs := ["Hair_SimpleParted", "Hair_Buzzed", "Hair_Beard"] if male else ["Hair_Long", "Hair_Buns", "Hair_BuzzedFemale"]
 		var hn: String = hairs[rng.randi_range(0, hairs.size() - 1)]
 		var hp: PackedScene = load(C % hn)
@@ -530,11 +679,12 @@ func _people() -> void:
 	for i in 3:
 		var p := _spawn("Male_Peasant" if i != 1 else "Female_Peasant", i != 1, carry_path[0], 0, "Walk_Carry_Loop")
 		walkers.append({"n": p, "path": carry_path, "i": 0, "dir": 1, "t": float(i) * 0.33, "speed": 1.15, "anim": "Walk_Carry_Loop", "pause": float(i) * 4.0})
-	# patrouille de rôdeurs autour du village
+	_soldiers()
+	# patrouille de rôdeurs dans la prairie au sud
 	var loop: Array = []
 	for k in 16:
 		var a := float(k) / 16.0 * TAU
-		loop.append(Vector3(cos(a) * 31.0, 0, sin(a) * 27.0))
+		loop.append(Vector3(cos(a) * 13.0, 0, 44.0 + sin(a) * 8.0))
 	for i in 8:
 		var p2 := _spawn("Male_Ranger" if i % 3 != 2 else "Female_Ranger", i % 3 != 2, loop[0], 0, "Walk_Loop")
 		walkers.append({"n": p2, "path": loop, "i": 0, "dir": 1, "loop": true, "off": Vector3((i % 2) * 1.3 - 0.65, 0, -(i / 2) * 1.5), "speed": 1.35, "anim": "Walk_Loop", "pause": 0.0})
