@@ -563,7 +563,9 @@ func _make_icons() -> void:
 	for c in gold.get_children():
 		(c as MeshInstance3D).material_override = gm
 	hud.set_icon("or", hud.icon3d(gold, 0.6, -0.3))
-	hud.set_icon("pieces", hud.icon3d(make_person("Male_Peasant", true), 0.3, -0.08, false, true))
+	var hab := make_person("Male_Peasant", true)
+	hud.set_icon("pieces", hud.icon3d(hab, 0.3, -0.08, true, true))
+	_play(hab, "Idle_Loop")
 	if _autotest():
 		_debug_dump()
 
@@ -1408,8 +1410,17 @@ func _autotest_run() -> void:
 		if t != null:
 			order_at(villagers[1], t["pos"])
 	print("AUTOTEST chantier pose, ordres donnes")
+	var it := 0
 	while true:
 		await get_tree().create_timer(6.0).timeout
+		it += 1
+		if it == 12:
+			_deselect()
+			_house_card(homes[0])
+			print("AUTOTEST carte maison")
+		if it == 16:
+			select(villagers[3])
+			print("AUTOTEST carte villageois")
 		for s in sites:
 			print("AUTOTEST site ", s.label, " travail=%.1f/%.0f pieces=%d/%d" % [s.work, s.work_needed, s.shown, s.pieces.size()])
 		for v in villagers:
