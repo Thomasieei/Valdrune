@@ -315,7 +315,7 @@ func set_icon(slot: String, tex: Texture2D) -> void:
 	if _icons.has(slot):
 		(_icons[slot] as TextureRect).texture = tex
 
-func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45, live := false) -> Texture2D:
+func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45, live := false, portrait := false) -> Texture2D:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(160, 160)
 	vp.transparent_bg = true
@@ -347,6 +347,10 @@ func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45, live := false) -> Texture2
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = r * 2.05
+	if portrait:
+		# buste : tête et épaules
+		c = Vector3(c.x, aabb.position.y + aabb.size.y * 0.74, c.z)
+		cam.size = aabb.size.y * 0.62
 	cam.near = 0.01
 	cam.far = r * 10.0
 	w.add_child(cam)
