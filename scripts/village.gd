@@ -622,7 +622,7 @@ func _nature() -> void:
 	# herbes, fleurs, buissons, cailloux (densité forte près du village)
 	var small := [["Grass_Common_Short", 0.5, 900], ["Grass_Wispy_Short", 0.55, 500], ["Grass_Common_Tall", 0.5, 250],
 		["Flower_3_Group", 0.45, 140], ["Flower_4_Group", 0.45, 140], ["Clover_1", 0.6, 160], ["Clover_2", 0.6, 160],
-		["Bush_Common_Flowers", 0.8, 60], ["Bush_Common", 0.8, 50], ["Fern_1", 0.6, 80], ["Mushroom_Common", 0.5, 30],
+		["Bush_Common", 0.8, 90], ["Fern_1", 0.6, 80], ["Mushroom_Common", 0.5, 30],
 		["Pebble_Round_2", 0.5, 70], ["Pebble_Round_4", 0.5, 70], ["Plant_1", 0.6, 50]]
 	for s in small:
 		for i in int(s[2]):
@@ -1354,7 +1354,7 @@ func _physics_process(dt: float) -> void:
 # ---------------------------------------------------------------- test automatique (émulateur)
 func _autotest_run() -> void:
 	await get_tree().create_timer(4.0).timeout
-	var spots := [Vector3(-6, 0, 9), Vector3(8, 0, 9), Vector3(-9, 0, -2), Vector3(6, 0, -7)]
+	var spots := [Vector3(-8, 0, 28), Vector3(8, 0, 28), Vector3(-6, 0, 9), Vector3(8, 0, 9)]
 	var at: Vector3 = spots[0]
 	_on_build_pick("maison")
 	for sp in spots:
@@ -1365,11 +1365,18 @@ func _autotest_run() -> void:
 	print("AUTOTEST fantome ok=", ghost_ok, " at=", at)
 	await get_tree().create_timer(3.0).timeout
 	_on_place_ok()
-	rig.focus_on(at + Vector3(0, 0, 2))
-	rig.target_dist = 22.0
+	rig.focus_on(at + Vector3(0, 0, 1))
+	rig.target_dist = 26.0
 	if villagers.size() > 1:
 		select(villagers[1])
 		var t = nearest_tree(villagers[1].global_position)
 		if t != null:
 			order_at(villagers[1], t["pos"])
 	print("AUTOTEST chantier pose, ordres donnes")
+	while true:
+		await get_tree().create_timer(6.0).timeout
+		for s in sites:
+			print("AUTOTEST site ", s.label, " travail=%.1f/%.0f pieces=%d/%d" % [s.work, s.work_needed, s.shown, s.pieces.size()])
+		for v in villagers:
+			print("AUTOTEST pnj %s etat=%d tache=%s pos=(%.1f,%.1f) chemin=%d porte=%d" % [v.nom, v.state, v.task, v.global_position.x, v.global_position.z, v.path.size(), v.carry])
+		print("AUTOTEST res bois=%d nourriture=%d" % [int(res["bois"]), int(res["nourriture"])])
