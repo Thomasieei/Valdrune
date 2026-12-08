@@ -2758,7 +2758,7 @@ func find_free(kind: String, around: Vector3) -> Vector3:
 	return around
 
 func _autotest_lot1() -> void:
-	Engine.time_scale = 1.0
+	pass
 	for k in res.keys():
 		res[k] = 5000 if k != "pieces" else 0
 	await get_tree().create_timer(1.0).timeout
