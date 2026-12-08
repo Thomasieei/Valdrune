@@ -303,6 +303,20 @@ func hide_unit_buttons() -> void:
 	for b in unit_buttons:
 		b.visible = false
 
+var _clock: Label
+
+func set_clock(text: String) -> void:
+	if _clock == null:
+		_clock = _label("", 24, Color(1, 0.92, 0.7))
+		_clock.add_theme_constant_override("outline_size", 7)
+		_clock.position = Vector2(790, 22)
+		root.add_child(_clock)
+	_clock.text = text
+
+func set_res_text(slot: String, text: String) -> void:
+	if _res_lbl.has(slot):
+		(_res_lbl[slot] as Label).text = text
+
 func set_info(text: String) -> void:
 	if _perf:
 		_perf.text = text

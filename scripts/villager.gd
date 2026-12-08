@@ -11,6 +11,11 @@ var nom := ""
 var male := true
 var bourse := 0
 var logement := "—"
+var home = null            # Dictionary de la maison (voir village.gd)
+var humeur := 70
+var pref := "chop"         # métier préféré (liberté de choix)
+var envie := "maison"      # envie actuelle
+var paye_hier := 0
 var task := ""             # chop / build / farm / move / ""
 var ordered := false       # tâche donnée par le joueur (sinon autonome)
 var state := IDLE
@@ -63,6 +68,23 @@ func anim(n: String) -> void:
 
 func job_label() -> String:
 	return String(TASK_NAMES.get(task, "Libre"))
+
+func salaire() -> int:
+	match task:
+		"build":
+			return 7
+		"chop", "farm":
+			return 6
+	return 0
+
+func humeur_txt() -> String:
+	if humeur >= 75:
+		return "Heureux"
+	if humeur >= 50:
+		return "Content"
+	if humeur >= 25:
+		return "Inquiet"
+	return "Malheureux"
 
 # ---------------------------------------------------------------- ordres
 func order(kind: String, tgt, by_player := true) -> void:

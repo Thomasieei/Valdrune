@@ -241,6 +241,7 @@ func _village() -> void:
 		var a := atan2(-pos.x, -pos.z)        # façade (+z local) tournée vers la place
 		a = roundf(a / (PI / 2.0)) * (PI / 2.0)
 		_house(pos, a, int(h[2]), int(h[3]), int(h[4]))
+		homes.append(_new_home(pos, int(h[2]), int(h[3]), int(h[4]), a))
 	_barracks()
 	# vie sur la place
 	put(V % "Prop_Wagon", Transform3D(Basis(Vector3.UP, 0.7), Vector3(5.5, 0, 3.5)))
@@ -562,7 +563,7 @@ func _make_icons() -> void:
 	for c in gold.get_children():
 		(c as MeshInstance3D).material_override = gm
 	hud.set_icon("or", hud.icon3d(gold, 0.6, -0.3))
-	hud.set_icon("pieces", hud.icon3d(_node_of([[P % "Pouch_Large", Transform3D()]]), 0.5, -0.3))
+	hud.set_icon("pieces", hud.icon3d(make_person("Male_Peasant", true), 0.3, -0.08, false, true))
 	if _autotest():
 		_debug_dump()
 
@@ -622,7 +623,7 @@ func _nature() -> void:
 	# herbes, fleurs, buissons, cailloux (densité forte près du village)
 	var small := [["Grass_Common_Short", 0.5, 900], ["Grass_Wispy_Short", 0.55, 500], ["Grass_Common_Tall", 0.5, 250],
 		["Flower_3_Group", 0.45, 220], ["Clover_1", 0.6, 160], ["Clover_2", 0.6, 160],
-		["Bush_Common", 0.8, 90], ["Fern_1", 0.6, 80], ["Mushroom_Common", 0.5, 30],
+		["Bush_Common", 0.8, 90], ["Fern_1", 0.6, 80],
 		["Pebble_Round_2", 0.5, 70], ["Pebble_Round_4", 0.5, 70], ["Plant_1", 0.6, 50]]
 	for s in small:
 		for i in int(s[2]):
@@ -815,7 +816,10 @@ func _people() -> void:
 		v.setup(self, m, (NOMS_H if male else NOMS_F)[i / 2], male)
 		v.bourse = rng.randi_range(4, 18)
 		v.global_position = Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-4, 6))
+		v.pref = ["chop", "farm", "build"][i % 3]
+		v.humeur = rng.randi_range(55, 80)
 		villagers.append(v)
+		_loger(v)
 	_soldiers()
 	# patrouille de rôdeurs dans la prairie au sud
 	var loop: Array = []
@@ -827,6 +831,7 @@ func _people() -> void:
 		walkers.append({"n": p2, "path": loop, "i": 0, "dir": 1, "loop": true, "off": Vector3((i % 2) * 1.3 - 0.65, 0, -(i / 2) * 1.5), "speed": 1.35, "anim": "Walk_Loop", "pause": 0.0})
 
 func _process(dt: float) -> void:
+	_tick_day(dt)
 	for w in walkers:
 		var n: Node3D = w["n"]
 		var pause: float = w["pause"]
@@ -879,7 +884,7 @@ const BUILDS := {
 const RES_NAMES := {"bois": "bois", "pierre": "pierre", "nourriture": "nourriture", "or": "or", "pieces": "pièces"}
 const GARDEN := Rect2(21, 22, 15, 14)
 
-var res := {"bois": 200, "nourriture": 200, "pierre": 100, "or": 100, "pieces": 50}
+var res := {"bois": 200, "nourriture": 200, "pierre": 100, "or": 200, "pieces": 0}
 var villagers: Array[Villager] = []
 var sites: Array[Site] = []
 var trees: Array[Dictionary] = []
@@ -929,6 +934,7 @@ func _game_ready() -> void:
 	hud.card_closed.connect(_deselect)
 	# un tas de bois devant la charrette de la place = dépôt
 	put(V % "Prop_Crate", Transform3D(Basis(), stock_point() + Vector3(1.2, 0, 0.6)))
+	_update_pop()
 	if _autotest():
 		_autotest_run()
 
@@ -1007,7 +1013,11 @@ func auto_task(v: Villager) -> void:
 	for o in villagers:
 		if o.task == "farm":
 			farmers += 1
-	if farmers < 3:
+	# liberté : chacun suit son métier préféré tant que le village n'a pas un besoin urgent
+	var veut_ferme := v.pref == "farm" or farmers < 2
+	if int(res["nourriture"]) < villagers.size() * 4:
+		veut_ferme = farmers < 5
+	if veut_ferme and farmers < 5:
 		v.order("farm", Vector3(rng.randf_range(GARDEN.position.x + 1.5, GARDEN.end.x - 1.5), 0, rng.randf_range(GARDEN.position.y + 1.5, GARDEN.end.y - 1.5)), false)
 		return
 	var t = nearest_tree(v.global_position)
@@ -1194,6 +1204,10 @@ func _ghost_rect_for(kind: String, at: Vector3) -> Rect2:
 
 func _on_site_done(s: Site) -> void:
 	hud.toast("%s terminée !" % s.label)
+	if s.kind == "maison" or s.kind == "grande":
+		var b: Dictionary = BUILDS[s.kind]
+		homes.append(_new_home(s.global_position, int(b["w"]), int(b["d"]), int(b["f"]), 0.0))
+		_update_pop()
 	_float_text("Terminé !", s.global_position + Vector3(0, 8, 0), Color(1.0, 0.85, 0.3))
 
 # ---------------------------------------------------------------- sélection et ordres
@@ -1239,6 +1253,10 @@ func tap(sp: Vector2) -> void:
 		select(best)
 		return
 	if selected == null:
+		for h in homes:
+			if (h["rect"] as Rect2).has_point(Vector2(gp.x, gp.z)):
+				_house_card(h)
+				return
 		for s in sites:
 			if s.footprint.grow(1.0).has_point(Vector2(gp.x, gp.z)):
 				hud.toast("%s : %d %%" % [s.label, int(s.progress() * 100)] if not s.done else s.label)
@@ -1341,7 +1359,17 @@ func _refresh_card() -> void:
 		return
 	var v := selected
 	var job := v.job_label() + (" (ordre)" if v.ordered else " (libre)")
-	hud.show_card(v.nom, "Tâche : %s\nBourse : %d or\nLogement : %s\nPorte : %s" % [job, v.bourse, v.logement, ("%d bois" % v.carry) if v.carry > 0 else "rien"])
+	var loge := "Sans logis"
+	var envie := "Trouver un toit"
+	if v.home != null:
+		var h: Dictionary = v.home
+		if h["proprio"] == v:
+			loge = "%s (propriétaire)" % h["nom"]
+			envie = "Épargner pour sa famille (%d or)" % v.bourse
+		else:
+			loge = "%s (locataire, %d or/jour)" % [h["nom"], int(h["loyer"])]
+			envie = "Acheter sa maison (%d / %d or)" % [v.bourse, int(h["prix"])]
+	hud.show_card(v.nom, "Tâche : %s\nSalaire : %d or/jour\nBourse : %d or\nLogement : %s\nHumeur : %s\nEnvie : %s\nPorte : %s" % [job, v.salaire(), v.bourse, loge, v.humeur_txt(), envie, ("%d bois" % v.carry) if v.carry > 0 else "rien"])
 
 var _card_t := 0.0
 
@@ -1355,6 +1383,7 @@ func _physics_process(dt: float) -> void:
 func _autotest_run() -> void:
 	# l'émulateur rend ~0,2 image/s et Godot plafonne le pas de temps : on accélère le temps du jeu pour le test
 	Engine.time_scale = 8.0
+	DAY_LEN = 30.0
 	await get_tree().create_timer(2.0).timeout
 	_on_bar("village")
 	print("AUTOTEST menu ouvert")
@@ -1386,3 +1415,163 @@ func _autotest_run() -> void:
 		for v in villagers:
 			print("AUTOTEST pnj %s etat=%d tache=%s pos=(%.1f,%.1f) chemin=%d porte=%d" % [v.nom, v.state, v.task, v.global_position.x, v.global_position.z, v.path.size(), v.carry])
 		print("AUTOTEST res bois=%d nourriture=%d" % [int(res["bois"]), int(res["nourriture"])])
+
+
+# ================================================================== ÉCONOMIE VIVANTE
+const HOME_NAMES := ["Maison des Tilleuls", "Maison des Glycines", "Maison du Puits", "Maison des Rosiers", "Maison du Moulin",
+	"Maison des Lilas", "Maison du Chêne", "Maison des Saules", "Maison du Coq", "Maison des Lavandes", "Maison du Four", "Maison des Hirondelles"]
+var DAY_LEN := 120.0
+var homes: Array[Dictionary] = []
+var day := 1
+var day_t := 0.0
+var _arrivals := 0
+
+func _new_home(pos: Vector3, w: int, d: int, f: int, rot: float) -> Dictionary:
+	var ext := (Basis(Vector3.UP, rot) * Vector3(w * 0.5, 0, d * 0.5)).abs()
+	var cap := 2 + f + (2 if w * d >= 24 else 0)
+	return {"nom": HOME_NAMES[homes.size() % HOME_NAMES.size()], "pos": pos, "rect": Rect2(pos.x - ext.x - 0.5, pos.z - ext.z - 0.5, ext.x * 2 + 1, ext.z * 2 + 1),
+		"cap": cap, "loyer": 2 if cap <= 4 else 3, "prix": cap * 8, "proprio": null, "occupants": []}
+
+func _loger(v: Villager) -> bool:
+	for h in homes:
+		if (h["occupants"] as Array).size() < int(h["cap"]):
+			(h["occupants"] as Array).append(v)
+			v.home = h
+			return true
+	return false
+
+func _capacite() -> int:
+	var c := 0
+	for h in homes:
+		c += int(h["cap"])
+	return c
+
+func _update_pop() -> void:
+	hud.set_res_text("pieces", "%d/%d" % [villagers.size(), _capacite()])
+
+func _house_card(h: Dictionary) -> void:
+	var noms := PackedStringArray()
+	for o in h["occupants"]:
+		noms.append((o as Villager).nom)
+	var prop: String = "la Couronne" if h["proprio"] == null else (h["proprio"] as Villager).nom
+	hud.show_card(String(h["nom"]), "Propriétaire : %s\nHabitants : %s\nPlaces : %d / %d\nLoyer : %d or/jour par habitant\nPrix d'achat : %d or" % [prop, ", ".join(noms) if noms.size() > 0 else "personne", (h["occupants"] as Array).size(), int(h["cap"]), int(h["loyer"]), int(h["prix"])])
+
+func _tick_day(dt: float) -> void:
+	if hud == null or villagers.is_empty():
+		return
+	day_t += dt
+	var hour := 6 + int(16.0 * day_t / DAY_LEN)
+	hud.set_clock("Jour %d · %02dh" % [day, mini(hour, 22)])
+	if day_t >= DAY_LEN:
+		day_t = 0.0
+		_new_day()
+
+func _gain(n: int) -> void:
+	res["or"] = int(res["or"]) + n
+
+func _new_day() -> void:
+	var recettes := {"loyers": 0, "taxes": 0, "vivres": 0, "marché": 0, "ventes": 0}
+	var salaires := 0
+	var faim := 0
+	var news: Array[String] = []
+	for v in villagers:
+		# 1. salaire versé par la Couronne, taxe de 10 %
+		var sal := v.salaire()
+		v.paye_hier = 0
+		if sal > 0:
+			if int(res["or"]) >= sal:
+				res["or"] = int(res["or"]) - sal
+				salaires += sal
+				var tax := maxi(1, int(ceil(sal * 0.1)))
+				v.bourse += sal - tax
+				_gain(tax)
+				recettes["taxes"] += tax
+				v.paye_hier = sal - tax
+				v.humeur += 3
+				_float_text("+%d or" % (sal - tax), v.global_position + Vector3(0, 2.6, 0), Color(1.0, 0.85, 0.3))
+			else:
+				v.humeur -= 15
+		# 2. achat des vivres du jour (viande et légumes)
+		if int(res["nourriture"]) >= 2:
+			res["nourriture"] = int(res["nourriture"]) - 2
+			if v.bourse >= 1:
+				v.bourse -= 1
+				_gain(1)
+				recettes["vivres"] += 1
+			v.humeur += 2
+		else:
+			v.humeur -= 20
+			faim += 1
+		# 3. loyer
+		if v.home == null:
+			v.humeur -= 5
+			_loger(v)
+		elif v.home["proprio"] != v:
+			var loyer: int = int(v.home["loyer"])
+			if v.bourse >= loyer:
+				v.bourse -= loyer
+				if v.home["proprio"] == null:
+					_gain(loyer)
+					recettes["loyers"] += loyer
+				else:
+					(v.home["proprio"] as Villager).bourse += loyer
+			else:
+				v.humeur -= 10
+		# 4. envie : devenir propriétaire
+		if v.home != null and v.home["proprio"] == null and v.bourse >= int(v.home["prix"]):
+			v.bourse -= int(v.home["prix"])
+			_gain(int(v.home["prix"]))
+			recettes["ventes"] += int(v.home["prix"])
+			v.home["proprio"] = v
+			v.humeur += 25
+			news.append("%s a acheté la %s !" % [v.nom, v.home["nom"]])
+			_float_text("Propriétaire !", v.global_position + Vector3(0, 3.2, 0), Color(0.6, 1.0, 0.5))
+		v.humeur = clampi(v.humeur, 0, 100)
+	# 5. marché : le surplus de bois est vendu aux marchands
+	var surplus := mini(maxi(int(res["bois"]) - 150, 0), 60)
+	if surplus >= 2:
+		res["bois"] = int(res["bois"]) - surplus
+		_gain(surplus / 2)
+		recettes["marché"] += surplus / 2
+	# 6. arrivée d'un nouveau villageois s'il y a de la place et à manger
+	if villagers.size() < _capacite() and int(res["nourriture"]) > villagers.size() * 3:
+		_arrive()
+		news.append("Un nouveau villageois arrive au village.")
+	for k in res.keys():
+		hud.set_res(k, int(res[k]))
+	_update_pop()
+	var tot := 0
+	for k in recettes.keys():
+		tot += int(recettes[k])
+	var msg := "Jour %d — Recettes +%d or · Salaires −%d or" % [day, tot, salaires]
+	if faim > 0:
+		msg += " · %d ont faim !" % faim
+	hud.toast(msg)
+	print("AUTOTEST jour %d recettes=%s salaires=%d or=%d nourriture=%d bois=%d pop=%d/%d" % [day, str(recettes), salaires, int(res["or"]), int(res["nourriture"]), int(res["bois"]), villagers.size(), _capacite()])
+	for n in news:
+		print("AUTOTEST nouvelle ", n)
+	if news.size() > 0:
+		_news_queue(news)
+	day += 1
+	_refresh_card()
+
+func _news_queue(news: Array[String]) -> void:
+	await get_tree().create_timer(2.6).timeout
+	for n in news:
+		hud.toast(n)
+		await get_tree().create_timer(2.6).timeout
+
+func _arrive() -> void:
+	var male := rng.randf() < 0.5
+	var m := make_person("Male_Peasant" if male else "Female_Peasant", male)
+	var v := Villager.new()
+	add_child(v)
+	_arrivals += 1
+	var nom: String = (NOMS_H if male else NOMS_F)[(5 + _arrivals) % 8]
+	v.setup(self, m, nom, male)
+	v.bourse = rng.randi_range(3, 8)
+	v.pref = ["chop", "farm", "build"][_arrivals % 3]
+	v.global_position = Vector3(0, 0, 62)
+	villagers.append(v)
+	_loger(v)
+	v.order("move", Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(2, 6)), false)
