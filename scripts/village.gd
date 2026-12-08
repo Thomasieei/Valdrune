@@ -453,8 +453,8 @@ func make_soldier(kind: String) -> Node3D:
 func _soldiers() -> void:
 	# piquiers en rang
 	for r in 2:
-		for c in 5:
-			var u := _make_unit(0, "piquier", Vector3(17.6 + c * 1.15, 0, -9.6 + r * 1.3))
+		for c in 3:
+			var u := _make_unit(0, "piquier", Vector3(18.2 + c * 1.6, 0, -9.6 + r * 1.4))
 			soldats.append({"node": u, "kind": "piquier", "nom": "Piquier", "unit": u})
 	# duels d'entraînement
 	var duels := [[Vector3(17.6, 0, -4.0), Vector3(19.0, 0, -4.0)], [Vector3(21.4, 0, -3.2), Vector3(22.8, 0, -3.2)]]
@@ -1106,7 +1106,7 @@ func _on_bar(slot: String) -> void:
 			for so in soldats:
 				if so["kind"] == "piquier": np += 1
 				else: ng += 1
-			hud.toast("Armée : %d piquiers, %d guerriers · solde 10 or/jour chacun · touche une caserne pour recruter" % [np, ng])
+			hud.toast("Armée : %d piquiers, %d guerriers · solde 4 à 6 or/jour · touche une caserne pour recruter" % [np, ng])
 		_:
 			hud.toast("Bientôt : " + slot.capitalize())
 
@@ -1852,7 +1852,9 @@ func _finish_tour(instant: bool) -> void:
 		_gain(sf / 2)
 		R["marché"] += sf / 2
 	# solde de l'armée
-	var solde := soldats.size() * 10
+	var solde := 0
+	for so in soldats:
+		solde += 4 if so["kind"] == "piquier" else 6
 	if solde > 0:
 		if int(res["or"]) >= solde:
 			res["or"] = int(res["or"]) - solde
@@ -2134,8 +2136,8 @@ func separation(u: Unit) -> Vector3:
 		var d := u.global_position - o.global_position
 		d.y = 0
 		var l := d.length()
-		if l < 0.85 and l > 0.001:
-			f += d / l * (0.85 - l) * 4.0
+		if l < 1.1 and l > 0.001:
+			f += d / l * (1.1 - l) * 4.0
 	return f
 
 func float_damage(u: Unit, n: int) -> void:
@@ -2196,7 +2198,7 @@ func _set_army(list: Array) -> void:
 	for u in army_sel:
 		if u.kind == "piquier": np += 1
 		else: ng += 1
-	hud.show_card("Armée", "%d soldat%s sélectionné%s\nPiquiers : %d · Guerriers : %d\nSolde : 10 or/jour chacun\nTouche le sol : déplacer\nTouche un ennemi : attaquer" % [army_sel.size(), "s" if army_sel.size() > 1 else "", "s" if army_sel.size() > 1 else "", np, ng])
+	hud.show_card("Armée", "%d soldat%s sélectionné%s\nPiquiers : %d · Guerriers : %d\nSolde : 4 or (piquier), 6 or (guerrier) par jour\nTouche le sol : déplacer\nTouche un ennemi : attaquer" % [army_sel.size(), "s" if army_sel.size() > 1 else "", "s" if army_sel.size() > 1 else "", np, ng])
 
 func _select_army() -> void:
 	_deselect()

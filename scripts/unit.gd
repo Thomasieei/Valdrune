@@ -12,6 +12,7 @@ var atk := 10.0
 var reach := 1.5
 var speed := 2.2
 var aggro := 9.0
+var engage := false       # ordre d'attaque : poursuit le combat jusqu'au dernier ennemi proche
 var target: Unit = null
 var move_to = null         # Vector3 ou null
 var path: Array[Vector3] = []
@@ -70,11 +71,13 @@ func set_selected(on: bool) -> void:
 
 func order_move(p: Vector3) -> void:
 	target = null
+	engage = false
 	move_to = p
 	path = world.route(global_position, p)
 
 func order_attack(u: Unit) -> void:
 	target = u
+	engage = true
 	move_to = null
 	path.clear()
 
@@ -83,7 +86,9 @@ func _process(dt: float) -> void:
 		return
 	# cible automatique : l'ennemi le plus proche à portée de vue
 	if (target == null or target.dead) and move_to == null:
-		target = world.nearest_enemy(self, aggro)
+		target = world.nearest_enemy(self, 25.0 if engage else aggro)
+		if target == null:
+			engage = false
 		if target == null and team == 1 and global_position.distance_to(home_pos) > 1.5:
 			_walk_to(home_pos, dt)
 			return
