@@ -43,6 +43,7 @@ func _ready() -> void:
 	rig.sun = sun
 	hud.overview_pressed.connect(rig.overview)
 	_make_icons()
+	_game_ready()
 	hud.hide_unit_buttons()
 	get_viewport().disable_3d = false
 	hud.hide_loading()
@@ -219,6 +220,7 @@ func _flush() -> void:
 		mi.multimesh = mm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if big else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+		_mm_of[path] = mm
 
 func free_spot(x: float, z: float, margin := 0.0) -> bool:
 	for r in blocked:
@@ -561,7 +563,8 @@ func _make_icons() -> void:
 		(c as MeshInstance3D).material_override = gm
 	hud.set_icon("or", hud.icon3d(gold, 0.6, -0.3))
 	hud.set_icon("pieces", hud.icon3d(_node_of([[P % "Pouch_Large", Transform3D()]]), 0.5, -0.3))
-	_debug_dump()
+	if _autotest():
+		_debug_dump()
 
 func _debug_dump() -> void:
 	## Contrôle qualité : enregistre les icônes et des portraits de test dans user://controle/ (récupérés par le test émulateur).
@@ -602,14 +605,14 @@ func _nature() -> void:
 			if on_path(p.x, p.y) > 0.2 or not free_spot(p.x, p.y, 2.0):
 				continue
 			var kind := "CommonTree_%d" % rng.randi_range(1, 5) if rng.randf() < 0.55 else "Pine_%d" % rng.randi_range(1, 5)
-			put(N % kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.3)), Vector3(p.x, 0, p.y)))
+			put_tree(N % kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.3)), Vector3(p.x, 0, p.y)))
 	# arbres isolés et quelques arbres tordus près du village
 	for i in 26:
 		var p := Vector2(rng.randf_range(-60, 60), rng.randf_range(-60, 60))
 		if p.length() < 14.0 or on_path(p.x, p.y) > 0.1 or not free_spot(p.x, p.y, 3.0):
 			continue
 		var kind2 := "CommonTree_%d" % rng.randi_range(1, 5)   # arbres tordus exclus : feuillage rouge hors palette
-		put(N % kind2, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), Vector3(p.x, 0, p.y)))
+		put_tree(N % kind2, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), Vector3(p.x, 0, p.y)))
 	# rochers
 	for i in 18:
 		var p := Vector2(rng.randf_range(-65, 65), rng.randf_range(-65, 65))
@@ -782,13 +785,14 @@ func make_person(outfit: String, male: bool, hair := -1) -> Node3D:
 		(mi2 as MeshInstance3D).visibility_range_end = 120.0
 	return root
 
-func _play(p: Node3D, anim: String, speed := 1.0) -> void:
+func _play(p: Node3D, anim: String, speed := 1.0, rand_seek := true) -> void:
 	if not lib.has_animation(anim) and lib.has_animation(anim.trim_suffix("_Loop")):
 		anim = anim.trim_suffix("_Loop")   # l'importeur Godot retire le suffixe _Loop
 	var ap: AnimationPlayer = p.get_meta("ap")
 	if ap and lib.has_animation(anim):
 		ap.play(anim, 0.25, speed)
-		ap.seek(rng.randf() * lib.get_animation(anim).length, true)
+		if rand_seek:
+			ap.seek(rng.randf() * lib.get_animation(anim).length, true)
 
 func _spawn(outfit: String, male: bool, pos: Vector3, face: float, anim: String) -> Node3D:
 	var p := make_person(outfit, male)
@@ -798,25 +802,20 @@ func _spawn(outfit: String, male: bool, pos: Vector3, face: float, anim: String)
 	_play(p, anim)
 	return p
 
+const NOMS_H := ["Jehan", "Gautier", "Perceval", "Thibaut", "Guillaume", "Arnaud", "Bertrand", "Enguerrand"]
+const NOMS_F := ["Mathilde", "Aude", "Isabeau", "Héloïse", "Blanche", "Clémence", "Ysabel", "Margot"]
+
 func _people() -> void:
-	# bûcherons à l'orée de la forêt
-	for i in 3:
-		var tp := Vector3(-30 + i * 3.2, 0, -21 - i * 1.5)
-		put(N % "CommonTree_%d" % (i + 1), Transform3D(Basis(Vector3.UP, rng.randf() * TAU), tp))
-		_spawn("Male_Peasant", true, tp + Vector3(0.2, 0, 1.25), PI, "TreeChopping_Loop")
-	# jardiniers au potager
-	var farm := ["Farm_Harvest", "Farm_Watering", "Farm_PlantSeed", "Farm_Harvest"]
-	for i in 4:
-		_spawn("Female_Peasant" if i % 2 == 0 else "Male_Peasant", i % 2 == 1, Vector3(24.5 + i * 2.6, 0, 25.0 + (i % 2) * 4.0), rng.randf() * TAU, farm[i])
-	# discussion sur la place
-	_spawn("Female_Peasant", false, Vector3(-1.6, 0, 1.0), PI * 0.5, "Idle_Talking_Loop")
-	_spawn("Male_Peasant", true, Vector3(0.2, 0, 1.2), -PI * 0.5, "Idle_FoldArms_Loop")
-	_spawn("Female_Ranger", false, Vector3(-0.6, 0, -0.6), 0.2, "Idle_Loop")
-	# porteurs entre la forêt et la place
-	var carry_path := [Vector3(-27, 0, -16), Vector3(-14, 0, -4), Vector3(-2, 0, 1.5)]
-	for i in 3:
-		var p := _spawn("Male_Peasant" if i != 1 else "Female_Peasant", i != 1, carry_path[0], 0, "Walk_Carry_Loop")
-		walkers.append({"n": p, "path": carry_path, "i": 0, "dir": 1, "t": float(i) * 0.33, "speed": 1.15, "anim": "Walk_Carry_Loop", "pause": float(i) * 4.0})
+	# villageois libres : ils choisissent eux-mêmes leur travail (bois, potager, chantiers)
+	for i in 10:
+		var male := i % 2 == 0
+		var m := make_person("Male_Peasant" if male else "Female_Peasant", male)
+		var v := Villager.new()
+		add_child(v)
+		v.setup(self, m, (NOMS_H if male else NOMS_F)[i / 2], male)
+		v.bourse = rng.randi_range(4, 18)
+		v.global_position = Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-4, 6))
+		villagers.append(v)
 	_soldiers()
 	# patrouille de rôdeurs dans la prairie au sud
 	var loop: Array = []
@@ -870,3 +869,507 @@ func _process(dt: float) -> void:
 		var fps := int(Engine.get_frames_per_second())
 		hud.set_info("%d images/s" % fps)
 		print("PERF fps=%d" % fps)
+
+# ================================================================== JEU : ressources, construction, ordres
+const BUILDS := {
+	"maison": {"label": "Maison", "w": 4, "d": 4, "f": 2, "style": "", "cost": {"bois": 60, "pierre": 20}, "work": 30.0},
+	"grande": {"label": "Grande maison", "w": 6, "d": 8, "f": 2, "style": "", "cost": {"bois": 120, "pierre": 50}, "work": 55.0},
+	"caserne": {"label": "Caserne", "w": 6, "d": 10, "f": 2, "style": "caserne", "cost": {"bois": 150, "pierre": 80}, "work": 75.0},
+}
+const RES_NAMES := {"bois": "bois", "pierre": "pierre", "nourriture": "nourriture", "or": "or", "pieces": "pièces"}
+const GARDEN := Rect2(21, 22, 15, 14)
+
+var res := {"bois": 200, "nourriture": 200, "pierre": 100, "or": 100, "pieces": 50}
+var villagers: Array[Villager] = []
+var sites: Array[Site] = []
+var trees: Array[Dictionary] = []
+var _mm_of := {}
+var selected: Villager = null
+var sel_ring: MeshInstance3D
+var ghost: Node3D
+var ghost_kind := ""
+var ghost_items: Array = []
+var ghost_ok := false
+var _icon_tex := {}
+var _press_pos := Vector2.ZERO
+var _press_t := 0
+var _press_n := 0
+
+func put_tree(path: String, xf: Transform3D) -> void:
+	put(path, xf)
+	trees.append({"path": path, "idx": (_scatter[path] as Array).size() - 1, "pos": xf.origin, "wood": 40})
+
+func _autotest() -> bool:
+	return FileAccess.file_exists("/storage/emulated/0/Android/data/fr.thomas.royaumes/files/autotest") or FileAccess.file_exists("user://autotest")
+
+func _game_ready() -> void:
+	for k in res.keys():
+		hud.set_res(k, int(res[k]))
+	_icon_tex["chop"] = load("res://assets/ui/039_axe.png")
+	_icon_tex["log"] = load("res://assets/ui/030_Wood_Log_A.png")
+	_icon_tex["build"] = load("res://assets/ui/041_hammer.png")
+	var car := _node_of([[P % "FarmCrate_Apple", Transform3D()]])
+	_icon_tex["farm"] = hud.icon3d(car, 0.6, -0.5)
+	sel_ring = MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.42; tm.outer_radius = 0.56; tm.rings = 24; tm.ring_segments = 6
+	sel_ring.mesh = tm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_color = Color(1.0, 0.82, 0.25)
+	sel_ring.material_override = sm
+	sel_ring.scale = Vector3(1, 0.15, 1)
+	sel_ring.position.y = 0.04
+	sel_ring.visible = false
+	add_child(sel_ring)
+	hud.bar_pressed.connect(_on_bar)
+	hud.build_pick.connect(_on_build_pick)
+	hud.place_ok.connect(_on_place_ok)
+	hud.place_cancel.connect(_cancel_place)
+	hud.card_closed.connect(_deselect)
+	# un tas de bois devant la charrette de la place = dépôt
+	put(V % "Prop_Crate", Transform3D(Basis(), stock_point() + Vector3(1.2, 0, 0.6)))
+	if _autotest():
+		_autotest_run()
+
+# ---------------------------------------------------------------- services pour les villageois
+func play_anim(model: Node3D, n: String) -> void:
+	_play(model, n, 1.0, false)
+
+func task_icon(t: String) -> Texture2D:
+	return _icon_tex.get(t, null)
+
+func stock_point() -> Vector3:
+	return Vector3(4.0, 0, 2.2)
+
+func deposit(slot: String, n: int) -> void:
+	if n <= 0:
+		return
+	res[slot] = int(res[slot]) + n
+	hud.set_res(slot, int(res[slot]))
+	var g := GARDEN.get_center()
+	var at := stock_point() if slot == "bois" else Vector3(g.x, 0, g.y)
+	_float_text("+%d %s" % [n, RES_NAMES[slot]], at + Vector3(0, 2.2, 0), Color(0.6, 1.0, 0.5))
+
+func _float_text(t: String, at: Vector3, col: Color) -> void:
+	var l := Label3D.new()
+	l.text = t
+	l.font_size = 64
+	l.outline_size = 14
+	l.modulate = col
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.pixel_size = 0.012
+	l.position = at
+	add_child(l)
+	var tw := create_tween()
+	tw.tween_property(l, "position:y", at.y + 1.6, 1.4)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 1.4).set_delay(0.6)
+	tw.tween_callback(l.queue_free)
+
+func chop_tree(t: Dictionary, n: int) -> int:
+	if t.is_empty() or int(t["wood"]) <= 0:
+		return 0
+	var take := mini(n, int(t["wood"]))
+	t["wood"] = int(t["wood"]) - take
+	if int(t["wood"]) <= 0 and _mm_of.has(t["path"]):
+		var mm: MultiMesh = _mm_of[t["path"]]
+		mm.set_instance_transform(int(t["idx"]), Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
+		put_stump(t["pos"])
+	return take
+
+func put_stump(p: Vector3) -> void:
+	var st := MeshInstance3D.new()
+	st.mesh = _trunk_log()
+	st.scale = Vector3(1.1, 0.35, 1.1)
+	st.position = p + Vector3(0, 0.17, 0)
+	add_child(st)
+
+func nearest_tree(p: Vector3) -> Variant:
+	var best = null
+	var bd := 1e9
+	for t in trees:
+		if int(t["wood"]) <= 0:
+			continue
+		var d := p.distance_squared_to(t["pos"])
+		if d < bd:
+			bd = d
+			best = t
+	return best
+
+func auto_task(v: Villager) -> void:
+	## Liberté : chaque villageois choisit son travail selon les besoins du village.
+	for s in sites:
+		if not s.done and _workers(s) < 3:
+			v.order("build", s, false)
+			return
+	var farmers := 0
+	for o in villagers:
+		if o.task == "farm":
+			farmers += 1
+	if farmers < 3:
+		v.order("farm", Vector3(rng.randf_range(GARDEN.position.x + 1.5, GARDEN.end.x - 1.5), 0, rng.randf_range(GARDEN.position.y + 1.5, GARDEN.end.y - 1.5)), false)
+		return
+	var t = nearest_tree(v.global_position)
+	if t != null:
+		v.order("chop", t, false)
+
+func _workers(s: Site) -> int:
+	var n := 0
+	for o in villagers:
+		if o.task == "build" and o.target is Site and o.target == s:
+			n += 1
+	return n
+
+# ---------------------------------------------------------------- déplacements : contournement des bâtiments
+func _first_block(a: Vector3, b: Vector3) -> Variant:
+	var A := Vector2(a.x, a.z)
+	var B := Vector2(b.x, b.z)
+	var L := A.distance_to(B)
+	var n := int(L / 0.4) + 1
+	for k in range(1, n):
+		var p := A.lerp(B, float(k) / n)
+		for r in blocked:
+			if r.has_point(p) and not r.has_point(A) and not r.has_point(B):
+				return r
+	return null
+
+func route(a: Vector3, b: Vector3, depth := 0) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var hit = _first_block(a, b)
+	if hit == null or depth > 3:
+		out.append(b)
+		return out
+	var r: Rect2 = (hit as Rect2).grow(0.7)
+	var corners := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+	var best := Vector3.ZERO
+	var bd := 1e9
+	for c in corners:
+		var cv := Vector3(c.x, 0, c.y)
+		var d := a.distance_to(cv) + cv.distance_to(b)
+		if d < bd:
+			bd = d
+			best = cv
+	out.append_array(route(a, best, depth + 1))
+	out.append_array(route(best, b, depth + 1))
+	return out
+
+# ---------------------------------------------------------------- construction
+func _on_bar(slot: String) -> void:
+	match slot:
+		"village":
+			var items := []
+			for k in BUILDS.keys():
+				var b: Dictionary = BUILDS[k]
+				var cost := ""
+				var ok := true
+				for r in b["cost"].keys():
+					cost += "%d %s  " % [int(b["cost"][r]), RES_NAMES[r]]
+					if int(res[r]) < int(b["cost"][r]):
+						ok = false
+				items.append({"id": k, "label": b["label"], "cost": cost.strip_edges(), "icon": _build_icon(k), "ok": ok})
+			hud.show_build_menu(items)
+		_:
+			hud.toast("Bientôt : " + slot.capitalize())
+
+var _bicons := {}
+
+func _build_icon(kind: String) -> Texture2D:
+	if _bicons.has(kind):
+		return _bicons[kind]
+	var items := _capture_building(kind)
+	var t := hud.icon3d(_node_of(items), 0.65, -0.4)
+	_bicons[kind] = t
+	return t
+
+func _capture_building(kind: String) -> Array:
+	var b: Dictionary = BUILDS[kind]
+	_capturing = true
+	_cap = []
+	var keep := blocked.size()
+	_house(Vector3.ZERO, 0.0, int(b["w"]), int(b["d"]), int(b["f"]), String(b["style"]))
+	blocked.resize(keep)
+	_capturing = false
+	return _cap
+
+func _on_build_pick(kind: String) -> void:
+	var b: Dictionary = BUILDS[kind]
+	for r in b["cost"].keys():
+		if int(res[r]) < int(b["cost"][r]):
+			hud.toast("Pas assez de %s" % RES_NAMES[r])
+			return
+	hud.close_build_menu()
+	_cancel_place()
+	ghost_kind = kind
+	ghost_items = _capture_building(kind)
+	ghost = Node3D.new()
+	add_child(ghost)
+	var gm := StandardMaterial3D.new()
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.albedo_color = Color(0.3, 1.0, 0.4, 0.38)
+	ghost.set_meta("mat", gm)
+	for it in ghost_items:
+		var m := mesh(String(it[0]))
+		if m == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.transform = it[1]
+		mi.material_override = gm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ghost.add_child(mi)
+	var gp := rig.focus
+	_move_ghost(Vector3(roundf(gp.x), 0, roundf(gp.z)))
+	hud.show_place(true)
+	hud.toast("Touche le sol pour placer, puis Valider")
+
+func _ghost_rect(at: Vector3) -> Rect2:
+	var b: Dictionary = BUILDS[ghost_kind]
+	var w := float(b["w"]) * 0.5
+	var d := float(b["d"]) * 0.5
+	return Rect2(at.x - w - 1.2, at.z - d - 1.2, w * 2 + 2.4, d * 2 + 2.4)
+
+func _move_ghost(at: Vector3) -> void:
+	ghost.position = at
+	var r := _ghost_rect(at)
+	ghost_ok = true
+	for bl in blocked:
+		if bl.intersects(r):
+			ghost_ok = false
+	for t in trees:
+		if int(t["wood"]) > 0 and r.has_point(Vector2(t["pos"].x, t["pos"].z)):
+			ghost_ok = false
+	(ghost.get_meta("mat") as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.4, 0.38) if ghost_ok else Color(1.0, 0.25, 0.2, 0.42)
+
+func _cancel_place() -> void:
+	if ghost:
+		ghost.queue_free()
+		ghost = null
+	hud.show_place(false)
+
+func _on_place_ok() -> void:
+	if ghost == null:
+		return
+	if not ghost_ok:
+		hud.toast("Emplacement occupé")
+		return
+	place_site(ghost_kind, ghost.position)
+	_cancel_place()
+
+func place_site(kind: String, at: Vector3) -> Site:
+	var b: Dictionary = BUILDS[kind]
+	for r in b["cost"].keys():
+		res[r] = int(res[r]) - int(b["cost"][r])
+		hud.set_res(r, int(res[r]))
+	var items := []
+	var src: Array = ghost_items if (ghost != null and ghost_kind == kind) else _capture_building(kind)
+	for it in src:
+		var xf: Transform3D = it[1]
+		items.append([it[0], Transform3D(xf.basis, xf.origin + at)])
+	var s := Site.new()
+	s.kind = kind
+	s.label = String(b["label"])
+	s.work_needed = float(b["work"])
+	var w := float(b["w"]) * 0.5
+	var d := float(b["d"]) * 0.5
+	s.footprint = Rect2(at.x - w, at.z - d, w * 2, d * 2)
+	add_child(s)
+	s.build_from(items, self, at)
+	s.finished.connect(_on_site_done)
+	sites.append(s)
+	blocked.append(_ghost_rect_for(kind, at))
+	# les villageois libres les plus proches viennent construire
+	var free := villagers.filter(func(v): return not v.ordered and v.task != "build")
+	free.sort_custom(func(a, c): return a.global_position.distance_to(at) < c.global_position.distance_to(at))
+	for k in mini(3, free.size()):
+		(free[k] as Villager).order("build", s, false)
+	return s
+
+func _ghost_rect_for(kind: String, at: Vector3) -> Rect2:
+	var b: Dictionary = BUILDS[kind]
+	var w := float(b["w"]) * 0.5
+	var d := float(b["d"]) * 0.5
+	return Rect2(at.x - w - 1.0, at.z - d - 1.0, w * 2 + 2.0, d * 2 + 2.0)
+
+func _on_site_done(s: Site) -> void:
+	hud.toast("%s terminée !" % s.label)
+	_float_text("Terminé !", s.global_position + Vector3(0, 8, 0), Color(1.0, 0.85, 0.3))
+
+# ---------------------------------------------------------------- sélection et ordres
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			_press_n += 1
+			if _press_n == 1:
+				_press_pos = e.position
+				_press_t = Time.get_ticks_msec()
+		else:
+			_press_n = maxi(_press_n - 1, 0)
+			if _press_n == 0 and e.position.distance_to(_press_pos) < 18.0 and Time.get_ticks_msec() - _press_t < 350:
+				tap(e.position)
+	elif e is InputEventScreenDrag and e.position.distance_to(_press_pos) > 18.0:
+		_press_t = -100000
+
+func _ground_at(sp: Vector2) -> Vector3:
+	var o := rig.cam.project_ray_origin(sp)
+	var d := rig.cam.project_ray_normal(sp)
+	if absf(d.y) < 0.0001:
+		return Vector3.ZERO
+	var t := -o.y / d.y
+	return o + d * t
+
+func tap(sp: Vector2) -> void:
+	var gp := _ground_at(sp)
+	if ghost:
+		_move_ghost(Vector3(roundf(gp.x), 0, roundf(gp.z)))
+		return
+	# villageois sous le doigt ?
+	var best: Villager = null
+	var bd := 60.0
+	for v in villagers:
+		var c := v.global_position + Vector3(0, 0.9, 0)
+		if rig.cam.is_position_behind(c):
+			continue
+		var d := rig.cam.unproject_position(c).distance_to(sp)
+		if d < bd:
+			bd = d
+			best = v
+	if best:
+		select(best)
+		return
+	if selected == null:
+		for s in sites:
+			if s.footprint.grow(1.0).has_point(Vector2(gp.x, gp.z)):
+				hud.toast("%s : %d %%" % [s.label, int(s.progress() * 100)] if not s.done else s.label)
+				return
+		return
+	order_at(selected, gp)
+
+func order_at(v: Villager, gp: Vector3) -> void:
+	# arbre ?
+	var tbest = null
+	var td := 2.2
+	for t in trees:
+		if int(t["wood"]) <= 0:
+			continue
+		var d := Vector2(gp.x, gp.z).distance_to(Vector2(t["pos"].x, t["pos"].z))
+		if d < td:
+			td = d
+			tbest = t
+	if tbest != null:
+		v.order("chop", tbest)
+		_bubble(tbest["pos"] + Vector3(0, 4.5, 0), ["chop", "log"])
+		_refresh_card()
+		return
+	for s in sites:
+		if not s.done and s.footprint.grow(1.2).has_point(Vector2(gp.x, gp.z)):
+			v.order("build", s)
+			_bubble(s.global_position + Vector3(0, 5.5, 0), ["build"])
+			_refresh_card()
+			return
+	if GARDEN.has_point(Vector2(gp.x, gp.z)):
+		v.order("farm", gp)
+		_bubble(gp + Vector3(0, 2.2, 0), ["farm"])
+		_refresh_card()
+		return
+	v.order("move", gp)
+	_refresh_card()
+
+func _bubble(at: Vector3, icons: Array) -> void:
+	var root := Node3D.new()
+	root.position = at
+	add_child(root)
+	var bg := Sprite3D.new()
+	bg.texture = _badge_tex()
+	bg.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	bg.no_depth_test = true
+	bg.render_priority = 5
+	bg.pixel_size = 0.012 * (1.0 + 0.55 * (icons.size() - 1))
+	root.add_child(bg)
+	for k in icons.size():
+		var ic := Sprite3D.new()
+		ic.texture = task_icon(String(icons[k]))
+		ic.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		ic.no_depth_test = true
+		ic.render_priority = 6
+		ic.pixel_size = 0.85 / maxf(float(ic.texture.get_width()), 1.0) if ic.texture else 0.01
+		ic.position = Vector3((k - (icons.size() - 1) * 0.5) * 0.95, 0, 0)
+		root.add_child(ic)
+	root.scale = Vector3.ONE * 0.2
+	var tw := create_tween()
+	tw.tween_property(root, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.3)
+	tw.tween_property(root, "scale", Vector3.ONE * 0.01, 0.2)
+	tw.tween_callback(root.queue_free)
+
+var _badge: Texture2D
+
+func _badge_tex() -> Texture2D:
+	if _badge:
+		return _badge
+	var im := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	im.fill(Color(0, 0, 0, 0))
+	for y in 128:
+		for x in 128:
+			var d := Vector2(x - 63.5, y - 63.5).length()
+			if d < 62.0:
+				im.set_pixel(x, y, Color(0.97, 0.78, 0.33) if d > 55.0 else Color(0.11, 0.13, 0.22, 0.92))
+	_badge = ImageTexture.create_from_image(im)
+	return _badge
+
+func select(v: Villager) -> void:
+	if selected and is_instance_valid(selected):
+		selected.badge.visible = false
+	selected = v
+	sel_ring.reparent(v, false)
+	sel_ring.position = Vector3(0, 0.04, 0)
+	sel_ring.visible = true
+	v._update_badge()
+	_refresh_card()
+
+func _deselect() -> void:
+	if selected and is_instance_valid(selected):
+		selected._update_badge()
+		selected.badge.visible = selected.ordered and selected.badge.texture != null
+	selected = null
+	sel_ring.visible = false
+	hud.hide_card()
+
+func _refresh_card() -> void:
+	if selected == null:
+		return
+	var v := selected
+	var job := v.job_label() + (" (ordre)" if v.ordered else " (libre)")
+	hud.show_card(v.nom, "Tâche : %s\nBourse : %d or\nLogement : %s\nPorte : %s" % [job, v.bourse, v.logement, ("%d bois" % v.carry) if v.carry > 0 else "rien"])
+
+var _card_t := 0.0
+
+func _physics_process(dt: float) -> void:
+	_card_t -= dt
+	if _card_t <= 0:
+		_card_t = 0.5
+		_refresh_card()
+
+# ---------------------------------------------------------------- test automatique (émulateur)
+func _autotest_run() -> void:
+	await get_tree().create_timer(4.0).timeout
+	var spots := [Vector3(-6, 0, 9), Vector3(8, 0, 9), Vector3(-9, 0, -2), Vector3(6, 0, -7)]
+	var at := spots[0]
+	_on_build_pick("maison")
+	for sp in spots:
+		_move_ghost(sp)
+		if ghost_ok:
+			at = sp
+			break
+	print("AUTOTEST fantome ok=", ghost_ok, " at=", at)
+	await get_tree().create_timer(3.0).timeout
+	_on_place_ok()
+	rig.focus_on(at + Vector3(0, 0, 2))
+	rig.target_dist = 22.0
+	if villagers.size() > 1:
+		select(villagers[1])
+		var t = nearest_tree(villagers[1].global_position)
+		if t != null:
+			order_at(villagers[1], t["pos"])
+	print("AUTOTEST chantier pose, ordres donnes")

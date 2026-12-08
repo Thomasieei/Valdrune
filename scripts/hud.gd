@@ -3,6 +3,11 @@ class_name Hud extends CanvasLayer
 
 signal add_units(delta: int)
 signal overview_pressed
+signal bar_pressed(slot: String)
+signal build_pick(kind: String)
+signal place_ok
+signal place_cancel
+signal card_closed
 
 const UI := "res://assets/ui/%s.png"
 var root: Control
@@ -25,6 +30,8 @@ func _ready() -> void:
 	_build_perf()
 	_build_bar()
 	_build_toast()
+	_build_card()
+	_build_place()
 	_build_loading()
 
 # ---------------------------------------------------------------- styles
@@ -164,6 +171,7 @@ func _build_resources() -> void:
 		var l := _label(String(r[1]), 26, Color(1, 0.96, 0.86))
 		l.add_theme_constant_override("outline_size", 7)
 		e.add_child(l)
+		_res_lbl[String(r[0])] = l
 		hb.add_child(e)
 
 func _build_perf() -> void:
@@ -204,7 +212,8 @@ func _build_bar() -> void:
 	for it in [["village", "Village"], ["armee", "Armée"], ["peuple", "Peuple"], ["savoir", "Savoir"], ["carte", "Carte"]]:
 		var b := _medallion(String(it[0]), String(it[1]), d, 104.0)
 		var nm: String = it[1]
-		b.pressed.connect(func() -> void: toast("Bientôt : " + nm))
+		var sl: String = it[0]
+		b.pressed.connect(func() -> void: bar_pressed.emit(sl))
 		hb.add_child(b)
 
 func _build_toast() -> void:
@@ -310,6 +319,147 @@ func toast(msg: String) -> void:
 	_toast_tw = create_tween()
 	_toast_tw.tween_interval(1.8)
 	_toast_tw.tween_property(_toast, "modulate:a", 0.0, 0.5)
+
+# ---------------------------------------------------------------- jeu : ressources, menu de construction, fiche, pose
+var _res_lbl := {}
+var _menu: PanelContainer
+var _card: PanelContainer
+var _card_lbl: Label
+var _card_title: Label
+var _place: Control
+
+func set_res(slot: String, v: int) -> void:
+	if _res_lbl.has(slot):
+		var l: Label = _res_lbl[slot]
+		var old := int(l.text) if l.text.is_valid_int() else v
+		l.text = str(v)
+		if v != old:
+			l.add_theme_color_override("font_color", Color(0.55, 1.0, 0.5) if v > old else Color(1.0, 0.5, 0.45))
+			var tw := create_tween()
+			tw.tween_interval(0.6)
+			tw.tween_callback(func() -> void: l.add_theme_color_override("font_color", Color(1, 0.96, 0.86)))
+
+func show_build_menu(items: Array) -> void:
+	## items : [{id, label, cost, icon, ok}]
+	if _menu:
+		_menu.queue_free()
+		_menu = null
+		return
+	_menu = PanelContainer.new()
+	var ms := _flat(Color(0.07, 0.08, 0.13, 0.92), 22, 3, GOLD, 10)
+	ms.content_margin_left = 14; ms.content_margin_right = 14; ms.content_margin_top = 10; ms.content_margin_bottom = 10
+	_menu.add_theme_stylebox_override("panel", ms)
+	_menu.anchor_left = 0.5; _menu.anchor_right = 0.5; _menu.anchor_top = 1.0; _menu.anchor_bottom = 1.0
+	_menu.offset_left = -330.0; _menu.offset_right = 330.0; _menu.offset_top = -420.0; _menu.offset_bottom = -170.0
+	root.add_child(_menu)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_menu.add_child(hb)
+	for it in items:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(196, 228)
+		var bs := _flat(Color(0.16, 0.19, 0.31), 16, 3, GOLD if it["ok"] else Color(0.45, 0.4, 0.35), 6)
+		b.add_theme_stylebox_override("normal", bs)
+		b.add_theme_stylebox_override("hover", bs)
+		b.add_theme_stylebox_override("pressed", _flat(Color(0.25, 0.3, 0.48), 16, 3, Color(1, 0.9, 0.55), 6))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var vb := VBoxContainer.new()
+		vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_theme_constant_override("separation", 2)
+		b.add_child(vb)
+		var tr := TextureRect.new()
+		tr.texture = it["icon"]
+		tr.custom_minimum_size = Vector2(130, 130)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		vb.add_child(tr)
+		var t := _label(String(it["label"]), 22, Color(1, 0.96, 0.86))
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(t)
+		var c := _label(String(it["cost"]), 17, Color(1, 0.85, 0.5) if it["ok"] else Color(1, 0.5, 0.45))
+		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(c)
+		var kid: String = it["id"]
+		b.pressed.connect(func() -> void: build_pick.emit(kid))
+		hb.add_child(b)
+
+func close_build_menu() -> void:
+	if _menu:
+		_menu.queue_free()
+		_menu = null
+
+func _build_card() -> void:
+	_card = PanelContainer.new()
+	var cs := _flat(Color(0.07, 0.08, 0.13, 0.9), 18, 3, GOLD, 8)
+	cs.content_margin_left = 16; cs.content_margin_right = 16; cs.content_margin_top = 10; cs.content_margin_bottom = 12
+	_card.add_theme_stylebox_override("panel", cs)
+	_card.position = Vector2(14, 92)
+	_card.custom_minimum_size = Vector2(300, 0)
+	_card.visible = false
+	root.add_child(_card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	_card.add_child(vb)
+	var top := HBoxContainer.new()
+	vb.add_child(top)
+	_card_title = _label("", 28, GOLD)
+	_card_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_card_title)
+	var x := Button.new()
+	x.text = "✕"
+	x.focus_mode = Control.FOCUS_NONE
+	x.add_theme_font_size_override("font_size", 24)
+	var xs := _flat(Color(0.62, 0.14, 0.1), 14, 2, GOLD)
+	x.add_theme_stylebox_override("normal", xs)
+	x.add_theme_stylebox_override("hover", xs)
+	x.add_theme_stylebox_override("pressed", xs)
+	x.custom_minimum_size = Vector2(44, 40)
+	x.pressed.connect(func() -> void: card_closed.emit())
+	top.add_child(x)
+	_card_lbl = _label("", 20, Color(1, 0.96, 0.86))
+	vb.add_child(_card_lbl)
+
+func show_card(title: String, body: String) -> void:
+	_card_title.text = title
+	_card_lbl.text = body
+	_card.visible = true
+
+func hide_card() -> void:
+	_card.visible = false
+
+func _build_place() -> void:
+	_place = HBoxContainer.new()
+	(_place as HBoxContainer).add_theme_constant_override("separation", 26)
+	_place.anchor_left = 1.0; _place.anchor_right = 1.0; _place.anchor_top = 1.0; _place.anchor_bottom = 1.0
+	_place.offset_left = -330.0; _place.offset_right = -30.0; _place.offset_top = -200.0; _place.offset_bottom = -60.0
+	_place.visible = false
+	root.add_child(_place)
+	for d in [["Valider", Color(0.16, 0.5, 0.2)], ["Annuler", Color(0.62, 0.14, 0.1)]]:
+		var b := Button.new()
+		b.text = String(d[0])
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(136, 72)
+		b.add_theme_font_size_override("font_size", 26)
+		var st := _flat(d[1], 20, 4, GOLD, 8)
+		b.add_theme_stylebox_override("normal", st)
+		b.add_theme_stylebox_override("hover", st)
+		b.add_theme_stylebox_override("pressed", _flat((d[1] as Color).lightened(0.2), 20, 4, GOLD, 8))
+		b.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.02))
+		b.add_theme_constant_override("outline_size", 6)
+		if d[0] == "Valider":
+			b.pressed.connect(func() -> void: place_ok.emit())
+		else:
+			b.pressed.connect(func() -> void: place_cancel.emit())
+		_place.add_child(b)
+
+func show_place(on: bool) -> void:
+	_place.visible = on
 
 func set_icon(slot: String, tex: Texture2D) -> void:
 	if _icons.has(slot):

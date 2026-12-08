@@ -1,38 +1,33 @@
 #!/bin/bash
-# Scénario Royaumes sur téléphone émulé : chargement, vue de base, déplacement, vue d'ensemble, +200 soldats.
+# Scénario Royaumes : chantier posé automatiquement (mode autotest), progression de la construction, ordre de coupe, menu Village.
 set -x
-mkdir -p emu
+mkdir -p emu/controle
 P=fr.thomas.royaumes
+D=/sdcard/Android/data/$P/files
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r out/test.apk
-adb shell wm size > emu/screen.txt
+adb shell mkdir -p $D && adb shell touch $D/autotest
+adb shell ls -la $D
 adb logcat -c
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1
-sleep 15; adb exec-out screencap -p > emu/00_chargement.png
-for i in $(seq 1 40); do adb logcat -d | grep -q "PERF.*unites=[1-9]" && break; sleep 5; done
-sleep 15
 cap() { adb exec-out screencap -p > "emu/$1.png"; }
-cap 01_base_bleue
-# écran 2400x1080, viewport virtuel 1600x720 → facteur 1.5
-adb shell screenrecord --time-limit 14 /sdcard/v1.mp4 &
+sleep 15; cap 00_chargement
+for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST chantier" && break; sleep 5; done
+sleep 4; cap 01_chantier_debut
+adb shell screenrecord --time-limit 15 /sdcard/v1.mp4 &
 REC=$!
-sleep 1
-adb shell input swipe 1300 500 700 650 2500; sleep 2
-adb shell input swipe 1400 400 900 700 2500; sleep 2
-cap 02_vers_le_centre
-adb shell input swipe 600 700 1500 400 2500; sleep 3
-wait $REC; adb pull /sdcard/v1.mp4 emu/video_deplacement.mp4
-adb shell input tap 2295 168; sleep 20; cap 03_vue_ensemble
-adb shell input tap 2130 168; sleep 25; cap 04_1000_soldats
-adb shell input tap 2295 168; sleep 20; cap 05_retour_zoom
-adb shell input tap 1200 990; sleep 1; cap 06_barre_bas
-mkdir -p emu/controle
-adb pull /sdcard/Android/data/$P/files/controle/. emu/controle/ || true
-ls -la emu/controle
+sleep 16; wait $REC; adb pull /sdcard/v1.mp4 emu/video_chantier.mp4
+cap 02_chantier_20s
+sleep 25; cap 03_chantier_45s
+# écran 2400x1080 / viewport 1600x720 → x1.5 ; médaillon Village centré en (504, 627)
+adb shell input tap 756 940; sleep 8; cap 04_menu_village
+adb shell input tap 756 940; sleep 3
+sleep 40; cap 05_chantier_90s
+sleep 45; cap 06_chantier_135s
+adb pull $D/controle/. emu/controle/ || true
 adb logcat -d > emu/logcat_full.txt
-grep -E "PERF " emu/logcat_full.txt | tail -40 > emu/fps.txt
+grep -E "PERF |AUTOTEST" emu/logcat_full.txt | tail -60 > emu/fps.txt
 grep -iE "godot|SCRIPT ERROR|FATAL|crash|ANR" emu/logcat_full.txt | tail -400 > emu/logcat_godot.txt
-adb shell dumpsys meminfo $P | head -40 > emu/memoire.txt
 adb shell pidof $P > emu/pid.txt || echo "APP MORTE" > emu/pid.txt
 true
