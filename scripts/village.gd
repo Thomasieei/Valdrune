@@ -36,8 +36,8 @@ func _ready() -> void:
 	_people()
 	_flush()
 	rig = CamRig.new()
-	rig.MIN_D = 14.0; rig.MAX_D = 95.0; rig.BOUND = 55.0; rig.NEAR_D = 34.0; rig.FAR_D = 78.0
-	rig.dist = 34.0; rig.target_dist = 34.0
+	rig.MIN_D = 14.0; rig.MAX_D = 95.0; rig.BOUND = 55.0; rig.NEAR_D = 27.0; rig.FAR_D = 78.0
+	rig.dist = 27.0; rig.target_dist = 27.0
 	add_child(rig)
 	rig.setup(Vector3(0, 0, 6))
 	rig.sun = sun
@@ -48,6 +48,9 @@ func _ready() -> void:
 	var ic2 := MeshInstance3D.new()
 	ic2.mesh = mesh(N % "CommonTree_1")
 	hud.set_icon("carte", hud.icon3d(ic2, 0.5, -0.25))
+	var ic3 := MeshInstance3D.new()
+	ic3.mesh = mesh(V % "Prop_Wagon")
+	hud.set_icon("peuple", hud.icon3d(ic3, 0.9, -0.35))
 	hud.add_units.connect(func(_d: int) -> void: hud.toast("Scène de test du style graphique"))
 	get_viewport().disable_3d = false
 	hud.hide_loading()
@@ -66,23 +69,23 @@ func _env() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.1
+	env.ambient_light_energy = 0.38
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 0.86
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.86, 0.84, 0.76)
-	env.fog_density = 0.0045
-	env.fog_sky_affect = 0.4
+	env.fog_density = 0.0016
+	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.14
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -42, 0)
 	sun.light_color = Color(1.0, 0.9, 0.74)
-	sun.light_energy = 1.35
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 70.0
@@ -139,11 +142,10 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D mask : filter_linear;
 uniform sampler2D noise : filter_linear, repeat_enable;
-uniform sampler2D rocks : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec3 grass_a : source_color = vec3(0.36, 0.62, 0.16);
-uniform vec3 grass_b : source_color = vec3(0.55, 0.72, 0.2);
-uniform vec3 grass_c : source_color = vec3(0.24, 0.48, 0.14);
-uniform vec3 dirt : source_color = vec3(0.56, 0.42, 0.27);
+uniform vec3 grass_a : source_color = vec3(0.27, 0.48, 0.12);
+uniform vec3 grass_b : source_color = vec3(0.42, 0.58, 0.15);
+uniform vec3 grass_c : source_color = vec3(0.17, 0.36, 0.1);
+uniform vec3 dirt : source_color = vec3(0.46, 0.34, 0.22);
 varying vec3 wp;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz; }
 void fragment(){
@@ -154,8 +156,6 @@ void fragment(){
 	vec3 g = mix(grass_c, mix(grass_a, grass_b, smoothstep(0.35, 0.75, n1)), smoothstep(0.2, 0.6, n2));
 	float edge = smoothstep(0.25, 0.75, m + (n2 - 0.5) * 0.45);
 	vec3 d = dirt * (0.85 + n2 * 0.3);
-	vec3 st = texture(rocks, wp.xz * 0.35).rgb;
-	d = mix(d, st * vec3(1.0, 0.95, 0.85), smoothstep(0.85, 1.0, m) * 0.55);
 	ALBEDO = mix(g, d, edge);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;
@@ -170,9 +170,6 @@ void fragment(){
 	fn.frequency = 0.02
 	nt.noise = fn
 	mat.set_shader_parameter("noise", nt)
-	var rt: Texture2D = load("res://assets/q/nature/PathRocks_Diffuse.png")
-	if rt:
-		mat.set_shader_parameter("rocks", rt)
 	var pl := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(400, 400)
@@ -359,7 +356,7 @@ func _nature() -> void:
 				continue
 			put(N % s[0], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * float(s[1]) * rng.randf_range(0.75, 1.25)), Vector3(p.x, 0, p.y)))
 	# pierres plates le long des chemins
-	for i in 260:
+	for i in 110:
 		var p := Vector2(rng.randf_range(-40, 40), rng.randf_range(-40, 40))
 		if on_path(p.x, p.y) < 0.75 or not free_spot(p.x, p.y, -0.5):
 			continue
