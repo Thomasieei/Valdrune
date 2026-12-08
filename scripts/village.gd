@@ -542,6 +542,7 @@ func _anims() -> void:
 					a.track_set_path(t, NodePath("Skeleton3D:" + bone))
 				a.loop_mode = Animation.LOOP_LINEAR
 				lib.add_animation(n, a)
+		print("ANIMDBG ", f, " players=", aps.size(), " lib=", lib.get_animation_list().size())
 		inst.free()
 
 var _head_cache := {}
@@ -647,6 +648,9 @@ func make_person(outfit: String, male: bool, hair := -1) -> Node3D:
 	return root
 
 func _play(p: Node3D, anim: String, speed := 1.0) -> void:
+	if anim == "Idle_Loop" and lib.has_animation(anim):
+		var an := lib.get_animation(anim)
+		print("ANIMDBG play ", anim, " tracks=", an.get_track_count(), " len=", an.length, " p0=", an.track_get_path(0) if an.get_track_count() > 0 else "-")
 	var ap: AnimationPlayer = p.get_meta("ap")
 	if ap and lib.has_animation(anim):
 		ap.play(anim, 0.25, speed)
