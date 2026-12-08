@@ -621,7 +621,7 @@ func _nature() -> void:
 		put(N % ("Rock_Medium_%d" % rng.randi_range(1, 3)), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.4)), Vector3(p.x, 0, p.y)))
 	# herbes, fleurs, buissons, cailloux (densité forte près du village)
 	var small := [["Grass_Common_Short", 0.5, 900], ["Grass_Wispy_Short", 0.55, 500], ["Grass_Common_Tall", 0.5, 250],
-		["Flower_3_Group", 0.45, 140], ["Flower_4_Group", 0.45, 140], ["Clover_1", 0.6, 160], ["Clover_2", 0.6, 160],
+		["Flower_3_Group", 0.45, 220], ["Clover_1", 0.6, 160], ["Clover_2", 0.6, 160],
 		["Bush_Common", 0.8, 90], ["Fern_1", 0.6, 80], ["Mushroom_Common", 0.5, 30],
 		["Pebble_Round_2", 0.5, 70], ["Pebble_Round_4", 0.5, 70], ["Plant_1", 0.6, 50]]
 	for s in small:
@@ -1355,7 +1355,11 @@ func _physics_process(dt: float) -> void:
 func _autotest_run() -> void:
 	# l'émulateur rend ~0,2 image/s et Godot plafonne le pas de temps : on accélère le temps du jeu pour le test
 	Engine.time_scale = 8.0
-	await get_tree().create_timer(4.0).timeout
+	await get_tree().create_timer(2.0).timeout
+	_on_bar("village")
+	print("AUTOTEST menu ouvert")
+	await get_tree().create_timer(40.0).timeout
+	hud.close_build_menu()
 	var spots := [Vector3(-8, 0, 28), Vector3(8, 0, 28), Vector3(-6, 0, 9), Vector3(8, 0, 9)]
 	var at: Vector3 = spots[0]
 	_on_build_pick("maison")

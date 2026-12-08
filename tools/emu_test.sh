@@ -13,6 +13,8 @@ adb logcat -c
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1
 cap() { adb exec-out screencap -p > "emu/$1.png"; }
 sleep 15; cap 00_chargement
+for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST menu" && break; sleep 5; done
+sleep 6; cap 00_menu_village
 for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST chantier" && break; sleep 5; done
 sleep 4; cap 01_chantier_debut
 adb shell screenrecord --time-limit 15 /sdcard/v1.mp4 &
@@ -21,8 +23,6 @@ sleep 16; wait $REC; adb pull /sdcard/v1.mp4 emu/video_chantier.mp4
 cap 02_chantier_20s
 sleep 25; cap 03_chantier_45s
 # écran 2400x1080 / viewport 1600x720 → x1.5 ; médaillon Village centré en (504, 627)
-adb shell input tap 756 940; sleep 8; cap 04_menu_village
-adb shell input tap 756 940; sleep 3
 sleep 40; cap 05_chantier_90s
 sleep 45; cap 06_chantier_135s
 adb pull $D/controle/. emu/controle/ || true
