@@ -1353,6 +1353,8 @@ func _physics_process(dt: float) -> void:
 
 # ---------------------------------------------------------------- test automatique (émulateur)
 func _autotest_run() -> void:
+	# l'émulateur rend ~0,2 image/s et Godot plafonne le pas de temps : on accélère le temps du jeu pour le test
+	Engine.time_scale = 8.0
 	await get_tree().create_timer(4.0).timeout
 	var spots := [Vector3(-8, 0, 28), Vector3(8, 0, 28), Vector3(-6, 0, 9), Vector3(8, 0, 9)]
 	var at: Vector3 = spots[0]
