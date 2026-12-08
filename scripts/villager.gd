@@ -1,8 +1,8 @@
 class_name Villager extends Node3D
 ## Villageois autonome : marche, coupe du bois, construit, cultive. Reçoit des ordres du joueur.
 
-enum { IDLE, WALK, CHOP, CARRY, BUILD, FARM }
-const TASK_NAMES := {"": "Libre", "chop": "Bûcheron", "build": "Bâtisseur", "farm": "Fermier", "move": "En route"}
+enum { IDLE, WALK, CHOP, CARRY, BUILD, FARM, MINE }
+const TASK_NAMES := {"": "Libre", "chop": "Bûcheron", "build": "Bâtisseur", "farm": "Fermier", "mine": "Mineur", "move": "En route"}
 
 var world: Node            # village.gd
 var model: Node3D
@@ -27,6 +27,7 @@ var speed := 1.5
 var cur_anim := ""
 var axe: Node3D
 var badge: Sprite3D
+var pick: Node3D
 var think_t := 0.0
 
 func setup(w: Node, m: Node3D, n: String, is_male: bool) -> void:
@@ -51,6 +52,13 @@ func setup(w: Node, m: Node3D, n: String, is_male: bool) -> void:
 		axe.add_child(mi)
 		ba.add_child(axe)
 		axe.visible = false
+		pick = Node3D.new()
+		var pm := MeshInstance3D.new()
+		pm.mesh = world.mesh("res://assets/q/props/Pickaxe_Bronze.gltf")
+		pm.transform = Transform3D(Basis.from_euler(Vector3(PI / 2, 0, 0)), Vector3(0, 0.1, 0.02))
+		pick.add_child(pm)
+		ba.add_child(pick)
+		pick.visible = false
 	badge = Sprite3D.new()
 	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	badge.pixel_size = 0.0045
@@ -72,9 +80,11 @@ func job_label() -> String:
 func salaire() -> int:
 	match task:
 		"build":
-			return 7
+			return 9
 		"chop", "farm":
-			return 6
+			return 8
+		"mine":
+			return 9
 	return 0
 
 func humeur_txt() -> String:
@@ -93,6 +103,8 @@ func order(kind: String, tgt, by_player := true) -> void:
 	ordered = by_player
 	carry = 0 if kind != "chop" else carry
 	axe.visible = kind == "chop"
+	if pick:
+		pick.visible = false
 	match kind:
 		"chop":
 			_go(tgt["pos"], 1.15)
@@ -100,6 +112,8 @@ func order(kind: String, tgt, by_player := true) -> void:
 			_go((tgt as Node3D).global_position, (tgt as Site).radius + 0.6)
 		"farm":
 			_go(tgt, 0.2)
+		"mine":
+			_go(tgt, 1.6)
 		"move":
 			_go(tgt, 0.1)
 	_update_badge()
@@ -171,6 +185,13 @@ func _process(dt: float) -> void:
 			anim("Fixing_Kneeling")
 			_face(site.global_position)
 			site.add_work(dt)
+		MINE:
+			anim("TreeChopping_Loop")
+			_face(target)
+			work_t += dt
+			if work_t >= 3.0:
+				work_t = 0.0
+				world.mine_gold(self, 2)
 		FARM:
 			anim(["Farm_Harvest", "Farm_Watering", "Farm_PlantSeed"][int(nom.length()) % 3])
 			work_t += dt
@@ -199,6 +220,10 @@ func _walk(dt: float) -> void:
 			"farm":
 				state = FARM
 				work_t = 0.0
+			"mine":
+				state = MINE
+				work_t = 0.0
+				pick.visible = true
 			_:
 				task = ""
 				ordered = false

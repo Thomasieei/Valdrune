@@ -839,6 +839,7 @@ func _people() -> void:
 
 func _process(dt: float) -> void:
 	_tick_day(dt)
+	_tour_process(dt)
 	for w in walkers:
 		var n: Node3D = w["n"]
 		var pause: float = w["pause"]
@@ -886,6 +887,7 @@ func _process(dt: float) -> void:
 const BUILDS := {
 	"maison": {"label": "Maison", "w": 4, "d": 4, "f": 2, "style": "", "cost": {"bois": 60, "pierre": 20}, "work": 30.0},
 	"grande": {"label": "Grande maison", "w": 6, "d": 8, "f": 2, "style": "", "cost": {"bois": 120, "pierre": 50}, "work": 55.0},
+	"mine": {"label": "Mine d'or", "w": 4, "d": 4, "f": 1, "style": "caserne", "cost": {"bois": 100, "pierre": 60}, "work": 40.0},
 	"caserne": {"label": "Caserne", "w": 6, "d": 10, "f": 2, "style": "caserne", "cost": {"bois": 150, "pierre": 80}, "work": 75.0},
 }
 const RES_NAMES := {"bois": "bois", "pierre": "pierre", "nourriture": "nourriture", "or": "or", "pieces": "pièces"}
@@ -1015,6 +1017,14 @@ func auto_task(v: Villager) -> void:
 	for s in sites:
 		if not s.done and _workers(s) < 3:
 			v.order("build", s, false)
+			return
+	for m in mines:
+		var n := 0
+		for o in villagers:
+			if o.task == "mine":
+				n += 1
+		if n < 3 * mines.size() and (v.pref == "build" or int(res["or"]) < 150):
+			v.order("mine", (m as Vector3) + Vector3(rng.randf_range(-1.5, 1.5), 0, 2.6), false)
 			return
 	var farmers := 0
 	for o in villagers:
@@ -1211,6 +1221,8 @@ func _ghost_rect_for(kind: String, at: Vector3) -> Rect2:
 
 func _on_site_done(s: Site) -> void:
 	hud.toast("%s terminée !" % s.label)
+	if s.kind == "mine":
+		_open_mine(s.global_position)
 	if s.kind == "maison" or s.kind == "grande":
 		var b: Dictionary = BUILDS[s.kind]
 		homes.append(_new_home(s.global_position, int(b["w"]), int(b["d"]), int(b["f"]), 0.0))
@@ -1390,7 +1402,7 @@ func _physics_process(dt: float) -> void:
 func _autotest_run() -> void:
 	# l'émulateur rend ~0,2 image/s et Godot plafonne le pas de temps : on accélère le temps du jeu pour le test
 	Engine.time_scale = 8.0
-	DAY_LEN = 30.0
+	DAY_LEN = 90.0
 	await get_tree().create_timer(2.0).timeout
 	_on_bar("village")
 	print("AUTOTEST menu ouvert")
@@ -1419,13 +1431,13 @@ func _autotest_run() -> void:
 	while true:
 		await get_tree().create_timer(6.0).timeout
 		it += 1
-		if it == 12:
+		if it == 9 and int(res["bois"]) >= 100 and int(res["pierre"]) >= 60:
+			place_site("mine", Vector3(10, 0, 30))
+			print("AUTOTEST mine posee")
+		if not tour.is_empty() and intendant:
 			_deselect()
-			_house_card(homes[0])
-			print("AUTOTEST carte maison")
-		if it == 16:
-			select(villagers[3])
-			print("AUTOTEST carte villageois")
+			rig.focus_on(intendant.global_position)
+			rig.target_dist = 20.0
 		for s in sites:
 			print("AUTOTEST site ", s.label, " travail=%.1f/%.0f pieces=%d/%d" % [s.work, s.work_needed, s.shown, s.pieces.size()])
 		for v in villagers:
@@ -1486,89 +1498,270 @@ func _gain(n: int) -> void:
 	res["or"] = int(res["or"]) + n
 
 func _new_day() -> void:
-	var recettes := {"loyers": 0, "taxes": 0, "vivres": 0, "marché": 0, "ventes": 0}
-	var salaires := 0
-	var faim := 0
-	var news: Array[String] = []
-	for v in villagers:
-		# 1. salaire versé par la Couronne, taxe de 10 %
-		var sal := v.salaire()
-		v.paye_hier = 0
-		if sal > 0:
-			if int(res["or"]) >= sal:
-				res["or"] = int(res["or"]) - sal
-				salaires += sal
-				var tax := maxi(1, int(ceil(sal * 0.1)))
-				v.bourse += sal - tax
-				_gain(tax)
-				recettes["taxes"] += tax
-				v.paye_hier = sal - tax
-				v.humeur += 3
-				_float_text("+%d or" % (sal - tax), v.global_position + Vector3(0, 2.6, 0), Color(1.0, 0.85, 0.3))
-			else:
-				v.humeur -= 15
-		# 2. achat des vivres du jour (viande et légumes)
-		if int(res["nourriture"]) >= 2:
-			res["nourriture"] = int(res["nourriture"]) - 2
-			if v.bourse >= 1:
-				v.bourse -= 1
-				_gain(1)
-				recettes["vivres"] += 1
-			v.humeur += 2
+	day += 1
+	_start_tour()
+
+# ---------------------------------------------------------------- mine d'or
+var mines: Array = []
+
+func _open_mine(at: Vector3) -> void:
+	mines.append(at)
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(1.0, 0.78, 0.22)
+	gm.metallic = 0.7
+	gm.roughness = 0.3
+	gm.emission_enabled = true
+	gm.emission = Color(0.3, 0.2, 0.02)
+	for k in 4:
+		var r := MeshInstance3D.new()
+		r.mesh = mesh(N % ("Rock_Medium_%d" % (k % 3 + 1)))
+		r.material_override = gm
+		r.scale = Vector3.ONE * (0.5 + k * 0.12)
+		r.position = at + Vector3(-1.5 + k * 1.0, 0, 3.4 + (k % 2) * 0.6)
+		add_child(r)
+
+func mine_gold(v: Villager, n: int) -> void:
+	_gain(n)
+	hud.set_res("or", int(res["or"]))
+	_float_text("+%d or" % n, v.global_position + Vector3(0, 2.4, 0), Color(1.0, 0.85, 0.3))
+
+# ---------------------------------------------------------------- tournée de l'intendant
+var tour := {}
+var intendant: Node3D
+var escorte: Node3D
+var charrette: Node3D
+var cargo: Array[Node3D] = []
+
+func _settle(v: Villager, R: Dictionary, at: Vector3) -> void:
+	## Paie, nourrit et encaisse un villageois (appelé quand l'intendant passe à sa maison).
+	var sal := v.salaire()
+	v.paye_hier = 0
+	if sal > 0:
+		if int(res["or"]) >= sal:
+			res["or"] = int(res["or"]) - sal
+			R["salaires"] += sal
+			var tax := maxi(1, int(ceil(sal * 0.1)))
+			v.bourse += sal - tax
+			_gain(tax)
+			R["taxes"] += tax
+			v.paye_hier = sal - tax
+			v.humeur += 3
 		else:
-			v.humeur -= 20
-			faim += 1
-		# 3. loyer
-		if v.home == null:
-			v.humeur -= 5
-			_loger(v)
-		elif v.home["proprio"] != v:
-			var loyer: int = int(v.home["loyer"])
-			if v.bourse >= loyer:
-				v.bourse -= loyer
-				if v.home["proprio"] == null:
-					_gain(loyer)
-					recettes["loyers"] += loyer
-				else:
-					(v.home["proprio"] as Villager).bourse += loyer
+			v.humeur -= 15
+			R["impayes"] += 1
+	if int(res["nourriture"]) >= 2:
+		res["nourriture"] = int(res["nourriture"]) - 2
+		if v.bourse >= 1:
+			v.bourse -= 1
+			_gain(1)
+			R["vivres"] += 1
+		v.humeur += 2
+	else:
+		v.humeur -= 20
+		R["faim"] += 1
+	if v.home != null and v.home["proprio"] != v:
+		var loyer: int = int(v.home["loyer"])
+		if v.bourse >= loyer:
+			v.bourse -= loyer
+			if v.home["proprio"] == null:
+				_gain(loyer)
+				R["loyers"] += loyer
 			else:
-				v.humeur -= 10
-		# 4. envie : devenir propriétaire
-		if v.home != null and v.home["proprio"] == null and v.bourse >= int(v.home["prix"]):
-			v.bourse -= int(v.home["prix"])
-			_gain(int(v.home["prix"]))
-			recettes["ventes"] += int(v.home["prix"])
-			v.home["proprio"] = v
-			v.humeur += 25
-			news.append("%s a acheté la %s !" % [v.nom, v.home["nom"]])
-			_float_text("Propriétaire !", v.global_position + Vector3(0, 3.2, 0), Color(0.6, 1.0, 0.5))
-		v.humeur = clampi(v.humeur, 0, 100)
-	# 5. marché : le surplus de bois est vendu aux marchands
+				(v.home["proprio"] as Villager).bourse += loyer
+		else:
+			v.humeur -= 10
+	elif v.home == null:
+		v.humeur -= 5
+		_loger(v)
+	if v.home != null and v.home["proprio"] == null and v.bourse >= int(v.home["prix"]):
+		v.bourse -= int(v.home["prix"])
+		_gain(int(v.home["prix"]))
+		R["ventes"] += int(v.home["prix"])
+		v.home["proprio"] = v
+		v.humeur += 25
+		(R["news"] as Array).append("%s a acheté la %s !" % [v.nom, v.home["nom"]])
+		_float_text("Propriétaire !", v.global_position + Vector3(0, 3.2, 0), Color(0.6, 1.0, 0.5))
+	v.humeur = clampi(v.humeur, 0, 100)
+
+func _door(h: Dictionary, from: Vector3) -> Vector3:
+	var r: Rect2 = (h["rect"] as Rect2).grow(1.3)
+	var p := Vector2(clampf(from.x, r.position.x, r.end.x), clampf(from.z, r.position.y, r.end.y))
+	# projeter sur le bord le plus proche
+	var dl := p.x - r.position.x
+	var dr := r.end.x - p.x
+	var dt := p.y - r.position.y
+	var db := r.end.y - p.y
+	var m := minf(minf(dl, dr), minf(dt, db))
+	if m == dl: p.x = r.position.x
+	elif m == dr: p.x = r.end.x
+	elif m == dt: p.y = r.position.y
+	else: p.y = r.end.y
+	return Vector3(p.x, 0, p.y)
+
+func _start_tour() -> void:
+	if not tour.is_empty():
+		_finish_tour(true)
+	var start := stock_point() + Vector3(-2, 0, 1)
+	var stops: Array = []
+	var left: Array = homes.filter(func(h): return (h["occupants"] as Array).size() > 0)
+	var cur := start
+	while left.size() > 0:
+		left.sort_custom(func(a, b): return (a["pos"] as Vector3).distance_to(cur) < (b["pos"] as Vector3).distance_to(cur))
+		var h: Dictionary = left.pop_front()
+		stops.append(h)
+		cur = h["pos"]
+	if intendant == null:
+		intendant = make_person("Male_Peasant", true)
+		_tint_outfit(intendant, Color(0.75, 0.55, 1.1), true, false)
+		add_child(intendant)
+		escorte = make_soldier("guerrier")
+		add_child(escorte)
+		charrette = Node3D.new()
+		var w := MeshInstance3D.new()
+		w.mesh = mesh(V % "Prop_Wagon")
+		w.rotation.y = PI / 2
+		w.scale = Vector3.ONE * 0.62
+		charrette.add_child(w)
+		add_child(charrette)
+	for c in cargo:
+		c.queue_free()
+	cargo.clear()
+	var loads := [P % "Barrel_Apples", P % "Crate_Wooden", P % "Pouch_Large", P % "FarmCrate_Apple", P % "Barrel", P % "Pouch_Large", P % "Crate_Wooden", P % "FarmCrate_Apple"]
+	for k in mini(stops.size() + 1, 8):
+		var it := MeshInstance3D.new()
+		it.mesh = mesh(String(loads[k]))
+		it.scale = Vector3.ONE * 0.55
+		it.position = Vector3(-0.35 + (k % 2) * 0.7, 0.75 + (k / 4) * 0.45, -0.7 + ((k / 2) % 2) * 0.7)
+		charrette.add_child(it)
+		cargo.append(it)
+	intendant.global_position = start
+	escorte.global_position = start + Vector3(-1.5, 0, 0)
+	intendant.visible = true
+	escorte.visible = true
+	charrette.visible = true
+	tour = {"stops": stops, "i": 0, "state": "walk", "t": 0.0, "path": route(start, _door(stops[0], start) if stops.size() > 0 else start),
+		"R": {"loyers": 0, "taxes": 0, "vivres": 0, "marché": 0, "ventes": 0, "salaires": 0, "faim": 0, "impayes": 0, "news": []}}
+	hud.toast("Jour %d : l'intendant de la Couronne commence sa tournée" % day)
+	print("AUTOTEST tournee depart %d maisons" % stops.size())
+
+func _tour_process(dt: float) -> void:
+	if tour.is_empty():
+		return
+	var st: String = tour["state"]
+	if st == "stop":
+		play_anim(intendant, "Interact")
+		play_anim(escorte, "Idle_Loop")
+		tour["t"] = float(tour["t"]) - dt
+		if float(tour["t"]) <= 0:
+			tour["i"] = int(tour["i"]) + 1
+			var stops: Array = tour["stops"]
+			if int(tour["i"]) >= stops.size():
+				_finish_tour(false)
+				return
+			tour["state"] = "walk"
+			tour["path"] = route(intendant.global_position, _door(stops[int(tour["i"])], intendant.global_position))
+		return
+	# marche : l'intendant pousse sa charrette, l'escorte suit
+	play_anim(intendant, "Push_Loop")
+	play_anim(escorte, "Walk_Loop")
+	var path: Array = tour["path"]
+	if path.is_empty():
+		_arrive_stop()
+		return
+	var p: Vector3 = path[0]
+	var d := p - intendant.global_position
+	d.y = 0
+	if d.length() < 0.2:
+		path.remove_at(0)
+		return
+	var mv := minf(2.0 * dt, d.length())
+	intendant.global_position += d.normalized() * mv
+	intendant.rotation.y = lerp_angle(intendant.rotation.y, atan2(d.x, d.z), 1.0 - exp(-8.0 * dt))
+	var fwd := Vector3(sin(intendant.rotation.y), 0, cos(intendant.rotation.y))
+	charrette.global_position = intendant.global_position + fwd * 1.45
+	charrette.rotation.y = intendant.rotation.y
+	var back := intendant.global_position - fwd * 1.6 + Vector3(-fwd.z, 0, fwd.x) * 0.7
+	escorte.global_position = escorte.global_position.lerp(back, 1.0 - exp(-4.0 * dt))
+	var ed := back - escorte.global_position
+	if ed.length() > 0.05:
+		escorte.rotation.y = lerp_angle(escorte.rotation.y, atan2(fwd.x, fwd.z), 1.0 - exp(-6.0 * dt))
+
+func _arrive_stop() -> void:
+	var stops: Array = tour["stops"]
+	var h: Dictionary = stops[int(tour["i"])]
+	var R: Dictionary = tour["R"]
+	var before_or := int(res["or"])
+	var paid := 0
+	for v in h["occupants"]:
+		var b := (v as Villager).bourse
+		_settle(v, R, h["pos"])
+		paid += maxi((v as Villager).paye_hier, 0)
+	var top := (h["pos"] as Vector3) + Vector3(0, 7.0, 0)
+	if paid > 0:
+		_float_text("+%d or aux habitants" % paid, top, Color(1.0, 0.85, 0.3))
+	var net := int(res["or"]) - before_or
+	_float_text("Loyers et taxes : %+d or" % (int(R["loyers"]) + int(R["taxes"])), top + Vector3(0, -1.2, 0), Color(0.75, 0.9, 1.0))
+	_float_text("Vivres livrés", top + Vector3(0, -2.4, 0), Color(0.6, 1.0, 0.5))
+	if cargo.size() > 0:
+		var c: Node3D = cargo.pop_back()
+		var tw := create_tween()
+		tw.tween_property(c, "scale", Vector3.ONE * 0.01, 0.4)
+		tw.tween_callback(c.queue_free)
+	for k in res.keys():
+		hud.set_res(k, int(res[k]))
+	tour["state"] = "stop"
+	tour["t"] = 2.5
+	print("AUTOTEST tournee arret %s habitants=%d or=%d" % [h["nom"], (h["occupants"] as Array).size(), int(res["or"])])
+
+func _finish_tour(instant: bool) -> void:
+	var R: Dictionary = tour["R"]
+	if instant:
+		var stops: Array = tour["stops"]
+		for k in range(int(tour["i"]), stops.size()):
+			for v in stops[k]["occupants"]:
+				_settle(v, R, Vector3.ZERO)
+	# sans-logis : servis sur la place
+	for v in villagers:
+		if v.home == null:
+			_settle(v, R, stock_point())
+	# marché : surplus de bois et de nourriture vendus aux marchands
 	var surplus := mini(maxi(int(res["bois"]) - 150, 0), 60)
 	if surplus >= 2:
 		res["bois"] = int(res["bois"]) - surplus
 		_gain(surplus / 2)
-		recettes["marché"] += surplus / 2
-	# 6. arrivée d'un nouveau villageois s'il y a de la place et à manger
+		R["marché"] += surplus / 2
+	var reserve := villagers.size() * 6
+	var sf := mini(maxi(int(res["nourriture"]) - reserve, 0), 80)
+	if sf >= 2:
+		res["nourriture"] = int(res["nourriture"]) - sf
+		_gain(sf / 2)
+		R["marché"] += sf / 2
+	var news: Array[String] = []
+	for n in R["news"]:
+		news.append(String(n))
 	if villagers.size() < _capacite() and int(res["nourriture"]) > villagers.size() * 3:
 		_arrive()
 		news.append("Un nouveau villageois arrive au village.")
 	for k in res.keys():
 		hud.set_res(k, int(res[k]))
 	_update_pop()
-	var tot := 0
-	for k in recettes.keys():
-		tot += int(recettes[k])
-	var msg := "Jour %d — Recettes +%d or · Salaires −%d or" % [day, tot, salaires]
-	if faim > 0:
-		msg += " · %d ont faim !" % faim
+	var tot := int(R["loyers"]) + int(R["taxes"]) + int(R["vivres"]) + int(R["marché"]) + int(R["ventes"])
+	var msg := "Jour %d — Recettes +%d or · Salaires −%d or" % [day - 1, tot, int(R["salaires"])]
+	if int(R["faim"]) > 0:
+		msg += " · %d ont faim !" % int(R["faim"])
+	if int(R["impayes"]) > 0:
+		msg += " · %d impayés !" % int(R["impayes"])
 	hud.toast(msg)
-	print("AUTOTEST jour %d recettes=%s salaires=%d or=%d nourriture=%d bois=%d pop=%d/%d" % [day, str(recettes), salaires, int(res["or"]), int(res["nourriture"]), int(res["bois"]), villagers.size(), _capacite()])
+	print("AUTOTEST jour %d bilan %s or=%d nourriture=%d bois=%d pop=%d/%d" % [day - 1, str(R), int(res["or"]), int(res["nourriture"]), int(res["bois"]), villagers.size(), _capacite()])
 	for n in news:
 		print("AUTOTEST nouvelle ", n)
 	if news.size() > 0:
 		_news_queue(news)
-	day += 1
+	tour = {}
+	if intendant:
+		intendant.visible = false
+		escorte.visible = false
+		charrette.visible = false
 	_refresh_card()
 
 func _news_queue(news: Array[String]) -> void:

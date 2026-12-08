@@ -24,10 +24,15 @@ cap 02_chantier_20s
 sleep 25; cap 03_chantier_45s
 # écran 2400x1080 / viewport 1600x720 → x1.5 ; médaillon Village centré en (504, 627)
 sleep 40; cap 05_chantier_90s
-for i in $(seq 1 40); do adb logcat -d | grep -q "AUTOTEST carte maison" && break; sleep 5; done
-sleep 4; cap 07_carte_maison
-for i in $(seq 1 40); do adb logcat -d | grep -q "AUTOTEST carte villageois" && break; sleep 5; done
-sleep 4; cap 08_carte_villageois
+for i in $(seq 1 80); do adb logcat -d | grep -q "AUTOTEST tournee arret" && break; sleep 5; done
+sleep 3; cap 06_tournee_1
+adb shell screenrecord --time-limit 15 /sdcard/v2.mp4 &
+REC=$!
+sleep 16; wait $REC; adb pull /sdcard/v2.mp4 emu/video_tournee.mp4
+cap 07_tournee_2
+sleep 20; cap 08_tournee_3
+for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST jour .* bilan" && break; sleep 5; done
+sleep 3; cap 09_bilan
 adb pull $D/controle/. emu/controle/ || true
 adb logcat -d > emu/logcat_full.txt
 grep -E "PERF |AUTOTEST" emu/logcat_full.txt | tail -60 > emu/fps.txt
