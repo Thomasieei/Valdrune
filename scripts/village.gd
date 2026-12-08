@@ -1461,7 +1461,7 @@ func _autotest_run() -> void:
 		if it == 9 and int(res["bois"]) >= 100 and int(res["pierre"]) >= 60:
 			place_site("mine", Vector3(10, 0, 30))
 			print("AUTOTEST mine posee")
-		if not tour.is_empty() and intendant:
+		if not tour.is_empty() and intendant and day == 2:
 			_deselect()
 			rig.focus_on(intendant.global_position)
 			rig.target_dist = 20.0
@@ -1521,6 +1521,10 @@ func _tick_day(dt: float) -> void:
 	if is_night() and not _night_logged:
 		_night_logged = true
 		print("AUTOTEST nuit jour %d" % day)
+		if _autotest() and day >= 2:
+			_deselect()
+			rig.focus_on(Vector3(-6, 0, 4))
+			rig.target_dist = 34.0
 	elif not is_night():
 		_night_logged = false
 	if day_t >= DAY_LEN:
@@ -1995,6 +1999,9 @@ func _spawn_soldier(c: Dictionary, cur: Dictionary) -> void:
 	_float_text("%s est %s !" % [cur["nom"], "piquier" if cur["kind"] == "piquier" else "guerrier"], (c["door"] as Vector3) + Vector3(0, 3.0, 0), Color(0.75, 0.85, 1.0))
 	hud.toast("Nouveau %s : %s" % ["piquier" if cur["kind"] == "piquier" else "guerrier", cur["nom"]])
 	print("AUTOTEST soldat forme %s %s" % [cur["nom"], cur["kind"]])
+	if _autotest() and tour.is_empty():
+		rig.focus_on((c["rally"] as Vector3) + Vector3(1, 0, 2))
+		rig.target_dist = 16.0
 
 func _soldier_arrived(s: Node3D) -> void:
 	s.rotation.y = 0.0

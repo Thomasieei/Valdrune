@@ -364,7 +364,8 @@ func show_build_menu(items: Array) -> void:
 	ms.content_margin_left = 14; ms.content_margin_right = 14; ms.content_margin_top = 10; ms.content_margin_bottom = 10
 	_menu.add_theme_stylebox_override("panel", ms)
 	_menu.anchor_left = 0.5; _menu.anchor_right = 0.5; _menu.anchor_top = 1.0; _menu.anchor_bottom = 1.0
-	_menu.offset_left = -330.0; _menu.offset_right = 330.0; _menu.offset_top = -420.0; _menu.offset_bottom = -170.0
+	var mw := items.size() * 196.0 + (items.size() - 1) * 14.0 + 28.0
+	_menu.offset_left = -mw * 0.5; _menu.offset_right = mw * 0.5; _menu.offset_top = -500.0; _menu.offset_bottom = -252.0
 	root.add_child(_menu)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
