@@ -650,18 +650,25 @@ func _head_mesh(src: MeshInstance3D, sk: Skeleton3D) -> ArrayMesh:
 		var a: Array = src.mesh.surface_get_arrays(s)
 		if a.is_empty():
 			continue
-		var bo: PackedInt32Array = a[Mesh.ARRAY_BONES]
-		var we: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
-		var vn: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-		var per := bo.size() / maxi(vn, 1)
+		# découpe par position (pose de repos) : tout ce qui est au-dessus des épaules et près de l'axe du corps
+		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var vn: int = vs.size()
+		var top := -INF
+		var bot := INF
+		for v in vn:
+			top = maxf(top, vs[v].y)
+			bot = minf(bot, vs[v].y)
+		var hgt := maxf(top - bot, 0.001)
+		var cut := top - hgt * 0.165        # la tête fait environ 1/6 de la hauteur
+		var xmax := hgt * 0.12
 		var ok := PackedByteArray()
 		ok.resize(vn)
 		for v in vn:
-			var hw := 0.0
-			for j in per:
-				if keep.has(bo[v * per + j]):
-					hw += we[v * per + j]
-			ok[v] = 1 if hw > 0.5 else 0
+			ok[v] = 1 if (vs[v].y > cut and absf(vs[v].x) < xmax) else 0
+		var bo = a[Mesh.ARRAY_BONES]
+		var per := 4
+		if bo != null and vn > 0:
+			per = (bo as PackedInt32Array).size() / vn
 		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 		var ni := PackedInt32Array()
 		for t in range(0, idx.size(), 3):
