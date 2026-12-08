@@ -137,6 +137,7 @@ func _build_perf() -> void:
 			b.pressed.connect(func() -> void: overview_pressed.emit())
 		else:
 			b.pressed.connect(func() -> void: add_units.emit(delta))
+			unit_buttons.append(b)
 		root.add_child(b)
 
 func _build_bar() -> void:
@@ -254,6 +255,16 @@ func hide_loading() -> void:
 	var tw := create_tween()
 	tw.tween_property(_loading, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(func() -> void: _loading.visible = false)
+
+var unit_buttons: Array[Button] = []
+
+func hide_unit_buttons() -> void:
+	for b in unit_buttons:
+		b.visible = false
+
+func set_info(text: String) -> void:
+	if _perf:
+		_perf.text = text
 
 func set_perf(fps: int, units: int, shown: int) -> void:
 	if _perf:

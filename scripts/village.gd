@@ -51,7 +51,19 @@ func _ready() -> void:
 	var ic3 := MeshInstance3D.new()
 	ic3.mesh = mesh(V % "Prop_Wagon")
 	hud.set_icon("peuple", hud.icon3d(ic3, 0.9, -0.35))
-	hud.add_units.connect(func(_d: int) -> void: hud.toast("Scène de test du style graphique"))
+	var ic4 := MeshInstance3D.new()
+	ic4.mesh = mesh(P % "FarmCrate_Apple")
+	hud.set_icon("nourriture", hud.icon3d(ic4, 0.6, -0.5))
+	var coin := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.5; cm.bottom_radius = 0.5; cm.height = 0.12
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(1.0, 0.8, 0.25); gm.metallic = 0.8; gm.roughness = 0.3
+	cm.material = gm
+	coin.mesh = cm
+	coin.rotation_degrees = Vector3(70, 0, 0)
+	hud.set_icon("pieces", hud.icon3d(coin, 0.3, -0.3))
+	hud.hide_unit_buttons()
 	get_viewport().disable_3d = false
 	hud.hide_loading()
 
@@ -432,7 +444,8 @@ func make_soldier(kind: String) -> Node3D:
 			_grip(sk, "hand_r", mesh(P % "Sword_Bronze"), GRIP)
 			_grip(sk, "lowerarm_l", mesh(P % "Shield_Wooden"), Transform3D(Basis.from_euler(Vector3(0, -PI / 2, 0)), Vector3(0.08, 0.14, 0)))
 		"piquier":
-			_grip(sk, "hand_r", _spear_mesh(), GRIP)
+			# lance dressée : pointe vers le haut quand le bras pend
+			_grip(sk, "hand_r", _spear_mesh(), Transform3D(Basis(Vector3.RIGHT, PI), Vector3(0, 0.06, 0.03)))
 	return p
 
 func _soldiers() -> void:
@@ -460,8 +473,7 @@ func _soldiers() -> void:
 	for k in 3:
 		var w := make_soldier("guerrier")
 		add_child(w)
-		w.position = Vector3(18.0 + k * 2.4, 0, 2.35 - 1.25)
-		w.position.z = 0.0
+		w.position = Vector3(18.0 + k * 2.4, 0, 0.2)
 		w.rotation.y = 0.0
 		_play(w, ["Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C"][k])
 
@@ -482,7 +494,7 @@ func _nature() -> void:
 		var p := Vector2(rng.randf_range(-60, 60), rng.randf_range(-60, 60))
 		if p.length() < 14.0 or on_path(p.x, p.y) > 0.1 or not free_spot(p.x, p.y, 3.0):
 			continue
-		var kind2 := "TwistedTree_%d" % rng.randi_range(1, 5) if rng.randf() < 0.3 else "CommonTree_%d" % rng.randi_range(1, 5)
+		var kind2 := "CommonTree_%d" % rng.randi_range(1, 5)   # arbres tordus exclus : feuillage rouge hors palette
 		put(N % kind2, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), Vector3(p.x, 0, p.y)))
 	# rochers
 	for i in 18:
@@ -732,5 +744,5 @@ func _process(dt: float) -> void:
 	if perf_t > 0.5 and hud:
 		perf_t = 0.0
 		var fps := int(Engine.get_frames_per_second())
-		hud.set_perf(fps, walkers.size() + 12, 0)
+		hud.set_info("%d images/s" % fps)
 		print("PERF fps=%d" % fps)
