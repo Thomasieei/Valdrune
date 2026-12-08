@@ -677,6 +677,9 @@ func _head_mesh(src: MeshInstance3D, sk: Skeleton3D) -> ArrayMesh:
 		if ni.size() < 3:
 			continue
 		a[Mesh.ARRAY_INDEX] = ni
+		# canaux personnalisés (UV3+, couleurs 2+) : ils exigent des drapeaux de format, on les retire
+		for ck in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+			a[ck] = null
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
 		out.surface_set_material(out.get_surface_count() - 1, src.get_active_material(s))
 	_head_cache[key] = out
