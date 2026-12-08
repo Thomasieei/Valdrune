@@ -341,6 +341,7 @@ const COURT := Vector3(20, 0, -4)
 func _barracks() -> void:
 	## Caserne : long bâtiment de pierre, cour clôturée, mannequins, râteliers, bannières.
 	_house(Vector3(31, 0, -4), -PI / 2, 6, 10, 2, "caserne")
+	casernes.append({"nom": "Caserne royale", "rect": Rect2(25.5, -7.5, 11, 7), "door": Vector3(24.2, 0, -4.0), "rally": Vector3(18.5, 0, -6.5), "queue": [], "t": 0.0, "label": null})
 	for i in 4:
 		put(V % "Prop_WoodenFence_Single", Transform3D(Basis(), Vector3(16.5 + i * 2.06, 0, -11.5)))
 		put(V % "Prop_WoodenFence_Single", Transform3D(Basis(), Vector3(16.5 + i * 2.06, 0, 3.5)))
@@ -840,6 +841,7 @@ func _people() -> void:
 func _process(dt: float) -> void:
 	_tick_day(dt)
 	_tour_process(dt)
+	_caserne_process(dt)
 	for w in walkers:
 		var n: Node3D = w["n"]
 		var pause: float = w["pause"]
@@ -1097,6 +1099,13 @@ func _on_bar(slot: String) -> void:
 						ok = false
 				items.append({"id": k, "label": b["label"], "cost": cost.strip_edges(), "icon": _build_icon(k), "ok": ok})
 			hud.show_build_menu(items)
+		"armee":
+			var np := 0
+			var ng := 0
+			for so in soldats:
+				if so["kind"] == "piquier": np += 1
+				else: ng += 1
+			hud.toast("Armée : %d piquiers, %d guerriers · solde 10 or/jour chacun · touche une caserne pour recruter" % [np, ng])
 		_:
 			hud.toast("Bientôt : " + slot.capitalize())
 
@@ -1121,6 +1130,9 @@ func _capture_building(kind: String) -> Array:
 	return _cap
 
 func _on_build_pick(kind: String) -> void:
+	if kind.begins_with("former_"):
+		_train(kind.trim_prefix("former_"))
+		return
 	var b: Dictionary = BUILDS[kind]
 	for r in b["cost"].keys():
 		if int(res[r]) < int(b["cost"][r]):
@@ -1224,6 +1236,9 @@ func _on_site_done(s: Site) -> void:
 	hud.toast("%s terminée !" % s.label)
 	if s.kind == "mine":
 		_open_mine(s.global_position)
+	if s.kind == "caserne":
+		var p := s.global_position
+		casernes.append({"nom": "Caserne %d" % (casernes.size() + 1), "rect": s.footprint.grow(0.5), "door": p + Vector3(0, 0, 6.5), "rally": p + Vector3(0, 0, 10.0), "queue": [], "t": 0.0, "label": null})
 	if s.kind == "maison" or s.kind == "grande":
 		var b: Dictionary = BUILDS[s.kind]
 		homes.append(_new_home(s.global_position, int(b["w"]), int(b["d"]), int(b["f"]), 0.0))
@@ -1273,6 +1288,10 @@ func tap(sp: Vector2) -> void:
 		select(best)
 		return
 	if selected == null:
+		for c in casernes:
+			if (c["rect"] as Rect2).has_point(Vector2(gp.x, gp.z)):
+				_open_caserne(c)
+				return
 		for h in homes:
 			if (h["rect"] as Rect2).has_point(Vector2(gp.x, gp.z)):
 				_house_card(h)
@@ -1432,6 +1451,13 @@ func _autotest_run() -> void:
 	while true:
 		await get_tree().create_timer(6.0).timeout
 		it += 1
+		if it == 3:
+			_open_caserne(casernes[0])
+			print("AUTOTEST menu caserne")
+		if it == 5:
+			_train("piquier")
+			_train("guerrier")
+			rig.focus_on(casernes[0]["door"])
 		if it == 9 and int(res["bois"]) >= 100 and int(res["pierre"]) >= 60:
 			place_site("mine", Vector3(10, 0, 30))
 			print("AUTOTEST mine posee")
@@ -1490,10 +1516,54 @@ func _tick_day(dt: float) -> void:
 		return
 	day_t += dt
 	var hour := 6 + int(16.0 * day_t / DAY_LEN)
-	hud.set_clock("Jour %d · %02dh" % [day, mini(hour, 22)])
+	hud.set_clock("Jour %d · %02dh%s" % [day, mini(hour, 22), "  · nuit" if is_night() else ""])
+	_light(day_t / DAY_LEN)
+	if is_night() and not _night_logged:
+		_night_logged = true
+		print("AUTOTEST nuit jour %d" % day)
+	elif not is_night():
+		_night_logged = false
 	if day_t >= DAY_LEN:
 		day_t = 0.0
 		_new_day()
+
+var _night_logged := false
+
+func is_night() -> bool:
+	return day_t / DAY_LEN > 0.84
+
+func home_door(h: Dictionary) -> Vector3:
+	return _door(h, Vector3.ZERO) + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
+
+var _env_ref: Environment
+
+func _light(f: float) -> void:
+	## Lumière du jour : matin doré, midi franc, soir orangé, nuit bleutée.
+	if sun == null:
+		return
+	if _env_ref == null:
+		for c in get_children():
+			if c is WorldEnvironment:
+				_env_ref = (c as WorldEnvironment).environment
+	var e := 1.15
+	var col := Color(1.0, 0.88, 0.72)
+	var amb := 0.38
+	if f < 0.12:
+		var k := f / 0.12
+		e = lerpf(0.55, 1.15, k)
+		col = Color(1.0, 0.72, 0.5).lerp(col, k)
+	elif f > 0.7 and f <= 0.84:
+		var k2 := (f - 0.7) / 0.14
+		e = lerpf(1.15, 0.6, k2)
+		col = col.lerp(Color(1.0, 0.55, 0.3), k2)
+	elif f > 0.84:
+		e = 0.22
+		col = Color(0.55, 0.65, 1.0)
+		amb = 0.22
+	sun.light_energy = e
+	sun.light_color = col
+	if _env_ref:
+		_env_ref.ambient_light_energy = amb
 
 func _gain(n: int) -> void:
 	res["or"] = int(res["or"]) + n
@@ -1738,6 +1808,14 @@ func _finish_tour(instant: bool) -> void:
 		res["nourriture"] = int(res["nourriture"]) - sf
 		_gain(sf / 2)
 		R["marché"] += sf / 2
+	# solde de l'armée
+	var solde := soldats.size() * 10
+	if solde > 0:
+		if int(res["or"]) >= solde:
+			res["or"] = int(res["or"]) - solde
+			R["salaires"] += solde
+		else:
+			R["impayes"] += soldats.size()
 	var news: Array[String] = []
 	for n in R["news"]:
 		news.append(String(n))
@@ -1787,3 +1865,137 @@ func _arrive() -> void:
 	villagers.append(v)
 	_loger(v)
 	v.order("move", Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(2, 6)), false)
+
+
+# ================================================================== CASERNE : recrutement
+const UNITS := {
+	"piquier": {"label": "Piquier", "cost": {"nourriture": 20, "or": 15}, "time": 10.0},
+	"guerrier": {"label": "Guerrier", "cost": {"nourriture": 30, "or": 25}, "time": 14.0},
+}
+var casernes: Array[Dictionary] = []
+var soldats: Array[Dictionary] = []
+var caserne_ouverte: Dictionary = {}
+var _uicons := {}
+
+func _unit_icon(kind: String) -> Texture2D:
+	if _uicons.has(kind):
+		return _uicons[kind]
+	var s := make_soldier(kind)
+	var t := hud.icon3d(s, 0.5, -0.1, true, false)
+	_play(s, "Idle_Loop")
+	_uicons[kind] = t
+	return t
+
+func _open_caserne(c: Dictionary) -> void:
+	caserne_ouverte = c
+	var items := []
+	for k in UNITS.keys():
+		var u: Dictionary = UNITS[k]
+		var cost := ""
+		var ok := _free_recruit() != null
+		for r in u["cost"].keys():
+			cost += "%d %s  " % [int(u["cost"][r]), RES_NAMES[r]]
+			if int(res[r]) < int(u["cost"][r]):
+				ok = false
+		items.append({"id": "former_" + k, "label": "Former : " + String(u["label"]), "cost": cost.strip_edges(), "icon": _unit_icon(k), "ok": ok})
+	hud.close_build_menu()
+	hud.show_build_menu(items)
+	var q: Array = c["queue"]
+	hud.toast("%s — %d en formation · un villageois libre devient soldat" % [c["nom"], q.size()])
+
+func _free_recruit() -> Villager:
+	var best: Villager = null
+	for v in villagers:
+		if v.task in ["build", "recrue"] or v.ordered:
+			continue
+		if best == null or v.task == "" or v.task == "move":
+			best = v
+	return best
+
+func _train(kind: String) -> void:
+	var c := caserne_ouverte
+	if c.is_empty():
+		return
+	var u: Dictionary = UNITS[kind]
+	for r in u["cost"].keys():
+		if int(res[r]) < int(u["cost"][r]):
+			hud.toast("Pas assez de %s" % RES_NAMES[r])
+			return
+	var v := _free_recruit()
+	if v == null:
+		hud.toast("Aucun villageois disponible pour s'engager")
+		return
+	for r in u["cost"].keys():
+		res[r] = int(res[r]) - int(u["cost"][r])
+		hud.set_res(r, int(res[r]))
+	hud.close_build_menu()
+	v.set_meta("recrue", {"kind": kind, "caserne": c})
+	v.order("recrue", c["door"], false)
+	_float_text("%s s'engage !" % v.nom, v.global_position + Vector3(0, 2.6, 0), Color(0.75, 0.85, 1.0))
+	hud.toast("%s se rend à la %s pour devenir %s" % [v.nom, c["nom"], String(u["label"]).to_lower()])
+	print("AUTOTEST recrue %s -> %s" % [v.nom, kind])
+
+func enlist(v: Villager) -> void:
+	## Le villageois entre à la caserne : il quitte la population active et rejoint la file de formation.
+	var m: Dictionary = v.get_meta("recrue")
+	var c: Dictionary = m["caserne"]
+	(c["queue"] as Array).append({"kind": m["kind"], "nom": v.nom, "male": v.male})
+	if v.home != null:
+		(v.home["occupants"] as Array).erase(v)
+	villagers.erase(v)
+	if selected == v:
+		_deselect()
+	v.queue_free()
+	_update_pop()
+
+func _caserne_process(dt: float) -> void:
+	for c in casernes:
+		var q: Array = c["queue"]
+		if c["label"] == null:
+			var l := Label3D.new()
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.no_depth_test = true
+			l.font_size = 56
+			l.outline_size = 12
+			l.pixel_size = 0.012
+			l.modulate = Color(1.0, 0.88, 0.5)
+			l.position = (c["door"] as Vector3) + Vector3(0, 6.5, 0)
+			add_child(l)
+			c["label"] = l
+		var lab: Label3D = c["label"]
+		if q.is_empty():
+			lab.visible = false
+			c["t"] = 0.0
+			continue
+		var cur: Dictionary = q[0]
+		var u: Dictionary = UNITS[cur["kind"]]
+		c["t"] = float(c["t"]) + dt
+		var pct := int(100.0 * float(c["t"]) / float(u["time"]))
+		lab.visible = true
+		lab.text = "Formation : %s %d %%%s" % [cur["nom"], mini(pct, 100), ("  (+%d)" % (q.size() - 1)) if q.size() > 1 else ""]
+		if float(c["t"]) >= float(u["time"]):
+			c["t"] = 0.0
+			q.pop_front()
+			_spawn_soldier(c, cur)
+
+func _spawn_soldier(c: Dictionary, cur: Dictionary) -> void:
+	var s := make_soldier(String(cur["kind"]))
+	add_child(s)
+	s.global_position = c["door"]
+	var n := soldats.size()
+	var rally: Vector3 = c["rally"]
+	var dest := rally + Vector3((n % 5) * 1.2, 0, -(n / 5) * 1.4)
+	soldats.append({"node": s, "kind": cur["kind"], "nom": cur["nom"]})
+	_play(s, "Walk_Loop", 1.0, false)
+	var dv := dest - s.global_position
+	s.rotation.y = atan2(dv.x, dv.z)
+	var tw := create_tween()
+	tw.tween_property(s, "global_position", dest, maxf(dv.length() / 1.4, 0.5))
+	tw.tween_callback(_soldier_arrived.bind(s))
+	_float_text("%s est %s !" % [cur["nom"], "piquier" if cur["kind"] == "piquier" else "guerrier"], (c["door"] as Vector3) + Vector3(0, 3.0, 0), Color(0.75, 0.85, 1.0))
+	hud.toast("Nouveau %s : %s" % ["piquier" if cur["kind"] == "piquier" else "guerrier", cur["nom"]])
+	print("AUTOTEST soldat forme %s %s" % [cur["nom"], cur["kind"]])
+
+func _soldier_arrived(s: Node3D) -> void:
+	s.rotation.y = 0.0
+	_play(s, "Idle_Loop", 1.0, false)

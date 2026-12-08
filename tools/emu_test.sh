@@ -17,6 +17,10 @@ for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST menu" && break; sleep
 sleep 6; cap 00_menu_village
 for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST chantier" && break; sleep 5; done
 sleep 4; cap 01_chantier_debut
+for i in $(seq 1 40); do adb logcat -d | grep -q "AUTOTEST menu caserne" && break; sleep 5; done
+sleep 4; cap 01b_menu_caserne
+for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST soldat forme" && break; sleep 5; done
+sleep 4; cap 01c_soldat_forme
 adb shell screenrecord --time-limit 15 /sdcard/v1.mp4 &
 REC=$!
 sleep 16; wait $REC; adb pull /sdcard/v1.mp4 emu/video_chantier.mp4
@@ -33,6 +37,8 @@ cap 07_tournee_2
 sleep 20; cap 08_tournee_3
 for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST jour .* bilan" && break; sleep 5; done
 sleep 3; cap 09_bilan
+for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST nuit" && break; sleep 5; done
+sleep 6; cap 10_nuit
 adb pull $D/controle/. emu/controle/ || true
 adb logcat -d > emu/logcat_full.txt
 grep -E "PERF |AUTOTEST" emu/logcat_full.txt | tail -60 > emu/fps.txt

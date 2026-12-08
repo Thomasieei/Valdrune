@@ -1,8 +1,8 @@
 class_name Villager extends Node3D
 ## Villageois autonome : marche, coupe du bois, construit, cultive. Reçoit des ordres du joueur.
 
-enum { IDLE, WALK, CHOP, CARRY, BUILD, FARM, MINE }
-const TASK_NAMES := {"": "Libre", "chop": "Bûcheron", "build": "Bâtisseur", "farm": "Fermier", "mine": "Mineur", "move": "En route"}
+enum { IDLE, WALK, CHOP, CARRY, BUILD, FARM, MINE, REST }
+const TASK_NAMES := {"": "Libre", "chop": "Bûcheron", "build": "Bâtisseur", "farm": "Fermier", "mine": "Mineur", "move": "En route", "home": "Rentre chez lui", "recrue": "Part à la caserne"}
 
 var world: Node            # village.gd
 var model: Node3D
@@ -114,7 +114,7 @@ func order(kind: String, tgt, by_player := true) -> void:
 			_go(tgt, 0.2)
 		"mine":
 			_go(tgt, 1.6)
-		"move":
+		"move", "home", "recrue":
 			_go(tgt, 0.1)
 	_update_badge()
 
@@ -138,7 +138,20 @@ func _go(dest: Vector3, stop: float) -> void:
 
 # ---------------------------------------------------------------- boucle
 func _process(dt: float) -> void:
+	# la nuit, chacun rentre chez soi ; au matin, la journée reprend
+	if task != "recrue":
+		if world.is_night():
+			if task != "home" and home != null:
+				carry = 0
+				axe.visible = false
+				order("home", world.home_door(home), false)
+		elif task == "home":
+			task = ""
+			state = IDLE
+			think_t = randf() * 2.0
 	match state:
+		REST:
+			anim("Idle_Talking_Loop" if int(nom.length()) % 2 == 0 else "Idle_Loop")
 		WALK:
 			_walk(dt)
 		IDLE:
@@ -224,6 +237,10 @@ func _walk(dt: float) -> void:
 				state = MINE
 				work_t = 0.0
 				pick.visible = true
+			"recrue":
+				world.enlist(self)
+			"home":
+				state = REST
 			_:
 				task = ""
 				ordered = false
