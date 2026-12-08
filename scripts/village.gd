@@ -219,6 +219,11 @@ func _flush() -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if big else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if path.contains("Bush_Common") and m.get_surface_count() > 0 and m.surface_get_material(0) is StandardMaterial3D:
+			# le buisson du pack utilise le feuillage rouge d'automne : on lui donne le feuillage vert des arbres
+			var bm: StandardMaterial3D = (m.surface_get_material(0) as StandardMaterial3D).duplicate()
+			bm.albedo_texture = load("res://assets/q/nature/Leaves_NormalTree_C.png")
+			mi.material_override = bm
 		add_child(mi)
 		_mm_of[path] = mm
 
