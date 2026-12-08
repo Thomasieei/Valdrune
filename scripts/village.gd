@@ -89,14 +89,14 @@ func _env() -> void:
 	env.fog_density = 0.0016
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
-	env.adjustment_contrast = 1.14
+	env.adjustment_saturation = 0.95
+	env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -42, 0)
-	sun.light_color = Color(1.0, 0.9, 0.74)
+	sun.light_color = Color(1.0, 0.88, 0.72)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -154,9 +154,9 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D mask : filter_linear;
 uniform sampler2D noise : filter_linear, repeat_enable;
-uniform vec3 grass_a : source_color = vec3(0.27, 0.48, 0.12);
-uniform vec3 grass_b : source_color = vec3(0.42, 0.58, 0.15);
-uniform vec3 grass_c : source_color = vec3(0.17, 0.36, 0.1);
+uniform vec3 grass_a : source_color = vec3(0.33, 0.45, 0.17);
+uniform vec3 grass_b : source_color = vec3(0.52, 0.55, 0.24);
+uniform vec3 grass_c : source_color = vec3(0.22, 0.33, 0.13);
 uniform vec3 dirt : source_color = vec3(0.46, 0.34, 0.22);
 varying vec3 wp;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz; }
@@ -166,6 +166,9 @@ void fragment(){
 	float n1 = texture(noise, wp.xz * 0.018).r;
 	float n2 = texture(noise, wp.xz * 0.11 + 0.37).r;
 	vec3 g = mix(grass_c, mix(grass_a, grass_b, smoothstep(0.35, 0.75, n1)), smoothstep(0.2, 0.6, n2));
+	// plaques d'herbe sèche et de terre claire pour casser l'uniformité
+	float dry = smoothstep(0.62, 0.8, texture(noise, wp.xz * 0.009 + 0.71).r);
+	g = mix(g, vec3(0.62, 0.56, 0.32), dry * 0.55);
 	float edge = smoothstep(0.25, 0.75, m + (n2 - 0.5) * 0.45);
 	vec3 d = dirt * (0.85 + n2 * 0.3);
 	ALBEDO = mix(g, d, edge);
