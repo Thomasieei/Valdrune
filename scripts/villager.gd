@@ -206,11 +206,8 @@ func _process(dt: float) -> void:
 				work_t = 0.0
 				world.mine_gold(self, 2)
 		FARM:
-			anim(["Farm_Harvest", "Farm_Watering", "Farm_PlantSeed"][int(nom.length()) % 3])
-			work_t += dt
-			if work_t >= 4.0:
-				work_t = 0.0
-				world.deposit("nourriture", 3)
+			anim(world.farm_anim(self))
+			world.farm_tick(self, dt)
 
 func _walk(dt: float) -> void:
 	anim("Walk_Loop")
@@ -258,7 +255,7 @@ func _step(dt: float, sp: float) -> bool:
 	if L < 0.15:
 		path.remove_at(0)
 		return path.is_empty()
-	var mv := minf(sp * dt, L)
+	var mv := minf(sp * dt * (1.35 if world.on_path(global_position.x, global_position.z) > 0.5 else 1.0), L)
 	global_position += d / L * mv
 	rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-8.0 * dt))
 	return false

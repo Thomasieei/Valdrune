@@ -22,7 +22,7 @@ func build_from(items: Array, world: Node, center: Vector3) -> void:
 	global_position = center
 	var list := []
 	for it in items:
-		var m: Mesh = world.mesh(String(it[0]))
+		var m: Mesh = it[0] if it[0] is Mesh else world.mesh(String(it[0]))
 		if m == null:
 			continue
 		var xf: Transform3D = it[1]
@@ -30,9 +30,11 @@ func build_from(items: Array, world: Node, center: Vector3) -> void:
 		mi.mesh = m
 		mi.transform = Transform3D(xf.basis, xf.origin - center)
 		mi.visible = false
+		if it.size() > 2:
+			mi.set_meta("seg", int(it[2]))
 		add_child(mi)
 		# ordre : étage (par tranche de 1,5 m), toit en dernier, puis distance au centre
-		var is_roof := String(it[0]).contains("Roof") or String(it[0]).contains("Chimney")
+		var is_roof := (it[0] is String) and (String(it[0]).contains("Roof") or String(it[0]).contains("Chimney"))
 		var key := (100.0 if is_roof else floorf(mi.position.y / 1.5) * 10.0) + Vector2(mi.position.x, mi.position.z).length() * 0.01
 		list.append([key, mi])
 	list.sort_custom(func(a, b): return a[0] < b[0])

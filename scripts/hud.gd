@@ -370,7 +370,18 @@ func show_build_menu(items: Array) -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	_menu.add_child(hb)
+	if items.size() > 6:
+		# catalogue long : défilement horizontal au doigt
+		mw = 6.0 * 196.0 + 5.0 * 14.0 + 28.0
+		_menu.offset_left = -mw * 0.5; _menu.offset_right = mw * 0.5
+		var sc := ScrollContainer.new()
+		sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		sc.custom_minimum_size = Vector2(mw - 28.0, 232)
+		_menu.add_child(sc)
+		sc.add_child(hb)
+	else:
+		_menu.add_child(hb)
 	for it in items:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE

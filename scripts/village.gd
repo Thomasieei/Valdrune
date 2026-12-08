@@ -131,6 +131,8 @@ func on_path(x: float, z: float) -> float:
 		return 0.0
 	return path_img.get_pixel(int(p.x), int(p.y)).r
 
+var _mask_tex: ImageTexture
+
 func _ground() -> void:
 	_path_mask()
 	var sh := Shader.new()
@@ -163,7 +165,8 @@ void fragment(){
 """
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
-	mat.set_shader_parameter("mask", ImageTexture.create_from_image(path_img))
+	_mask_tex = ImageTexture.create_from_image(path_img)
+	mat.set_shader_parameter("mask", _mask_tex)
 	var nt := NoiseTexture2D.new()
 	nt.width = 256; nt.height = 256; nt.seamless = true
 	var fn := FastNoiseLite.new()
@@ -296,6 +299,11 @@ func _house(o: Vector3, rot: float, w: int, d: int, floors: int, style := "") ->
 						put(V % "Window_Thin_Round1", xf)
 					else:
 						piece = "Wall_UnevenBrick_Straight"
+				elif style == "ecurie":
+					if float(s[1]) == 0.0 and c % 2 == 0:
+						piece = "Wall_Plaster_Door_Flat"
+					else:
+						piece = "Wall_Plaster_WoodGrid"
 				elif f == 0:
 					if not door_done and float(s[1]) == 0.0 and c == cells / 2:
 						piece = "Wall_UnevenBrick_Door_Round"
@@ -839,6 +847,7 @@ func _process(dt: float) -> void:
 	_tick_day(dt)
 	_tour_process(dt)
 	_caserne_process(dt)
+	_field_process(dt)
 	for w in walkers:
 		var n: Node3D = w["n"]
 		var pause: float = w["pause"]
@@ -886,6 +895,17 @@ func _process(dt: float) -> void:
 const BUILDS := {
 	"maison": {"label": "Maison", "w": 4, "d": 4, "f": 2, "style": "", "cost": {"bois": 60, "pierre": 20}, "work": 30.0},
 	"grande": {"label": "Grande maison", "w": 6, "d": 8, "f": 2, "style": "", "cost": {"bois": 120, "pierre": 50}, "work": 55.0},
+	"archerie": {"label": "Archerie", "w": 7, "d": 11, "recipe": true, "cost": {"bois": 120, "pierre": 30}, "work": 45.0},
+	"ecurie": {"label": "Écurie", "w": 10, "d": 9, "recipe": true, "cost": {"bois": 140, "pierre": 20}, "work": 50.0},
+	"scierie": {"label": "Scierie", "w": 7, "d": 9, "recipe": true, "cost": {"bois": 80, "pierre": 20}, "work": 35.0},
+	"taverne": {"label": "Taverne", "w": 8, "d": 9, "recipe": true, "cost": {"bois": 120, "pierre": 40}, "work": 50.0},
+	"marche": {"label": "Marché", "w": 11, "d": 9, "recipe": true, "cost": {"bois": 90, "pierre": 10}, "work": 30.0},
+	"arene": {"label": "Arène", "w": 17, "d": 17, "recipe": true, "cost": {"bois": 150, "pierre": 60}, "work": 60.0},
+	"champ": {"label": "Champ de blé", "w": 8, "d": 6, "recipe": true, "cost": {"bois": 20}, "work": 6.0},
+	"route": {"label": "Route", "trace": true, "cost": {"pierre": 2}, "work": 0.0},
+	"palissade": {"label": "Palissade", "trace": true, "cost": {"bois": 6}, "work": 3.0},
+	"mur": {"label": "Mur de pierre", "trace": true, "cost": {"pierre": 10}, "work": 5.0},
+	"portail": {"label": "Grand portail", "gate": true, "cost": {"pierre": 40, "bois": 20}, "work": 0.0},
 	"mine": {"label": "Mine d'or", "w": 4, "d": 4, "f": 1, "style": "caserne", "cost": {"bois": 100, "pierre": 60}, "work": 40.0},
 	"caserne": {"label": "Caserne", "w": 6, "d": 10, "f": 2, "style": "caserne", "cost": {"bois": 150, "pierre": 80}, "work": 75.0},
 }
@@ -947,7 +967,7 @@ func _game_ready() -> void:
 	put(V % "Prop_Crate", Transform3D(Basis(), stock_point() + Vector3(1.2, 0, 0.6)))
 	_update_pop()
 	if _autotest():
-		_autotest_run()
+		_autotest_lot1()
 
 # ---------------------------------------------------------------- services pour les villageois
 func play_anim(model: Node3D, n: String) -> void:
@@ -1036,6 +1056,14 @@ func auto_task(v: Villager) -> void:
 	var veut_ferme := v.pref == "farm" or farmers < 2
 	if int(res["nourriture"]) < villagers.size() * 4:
 		veut_ferme = farmers < 5
+	if veut_ferme:
+		var fd = _field_for(v)
+		if fd != null:
+			v.set_meta("field", fd)
+			var r: Rect2 = fd["rect"]
+			v.order("farm", Vector3(rng.randf_range(r.position.x + 1, r.end.x - 1), 0, rng.randf_range(r.position.y + 1, r.end.y - 1)), false)
+			return
+	v.set_meta("field", null)
 	if veut_ferme and farmers < 5:
 		v.order("farm", Vector3(rng.randf_range(GARDEN.position.x + 1.5, GARDEN.end.x - 1.5), 0, rng.randf_range(GARDEN.position.y + 1.5, GARDEN.end.y - 1.5)), false)
 		return
@@ -1125,7 +1153,12 @@ func _capture_building(kind: String) -> Array:
 	_capturing = true
 	_cap = []
 	var keep := blocked.size()
-	_house(Vector3.ZERO, 0.0, int(b["w"]), int(b["d"]), int(b["f"]), String(b["style"]))
+	if b.get("recipe", false):
+		_recipe(kind)
+	elif b.get("trace", false) or b.get("gate", false):
+		_trace_icon(kind)
+	else:
+		_house(Vector3.ZERO, 0.0, int(b["w"]), int(b["d"]), int(b["f"]), String(b["style"]))
 	blocked.resize(keep)
 	_capturing = false
 	return _cap
@@ -1141,6 +1174,9 @@ func _on_build_pick(kind: String) -> void:
 			return
 	hud.close_build_menu()
 	_cancel_place()
+	if b.get("trace", false) or b.get("gate", false):
+		_start_trace(kind)
+		return
 	ghost_kind = kind
 	ghost_items = _capture_building(kind)
 	ghost = Node3D.new()
@@ -1151,7 +1187,7 @@ func _on_build_pick(kind: String) -> void:
 	gm.albedo_color = Color(0.3, 1.0, 0.4, 0.38)
 	ghost.set_meta("mat", gm)
 	for it in ghost_items:
-		var m := mesh(String(it[0]))
+		var m: Mesh = it[0] if it[0] is Mesh else mesh(String(it[0]))
 		if m == null:
 			continue
 		var mi := MeshInstance3D.new()
@@ -1184,12 +1220,16 @@ func _move_ghost(at: Vector3) -> void:
 	(ghost.get_meta("mat") as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.4, 0.38) if ghost_ok else Color(1.0, 0.25, 0.2, 0.42)
 
 func _cancel_place() -> void:
+	_clear_trace()
 	if ghost:
 		ghost.queue_free()
 		ghost = null
 	hud.show_place(false)
 
 func _on_place_ok() -> void:
+	if trace_kind != "":
+		_trace_ok()
+		return
 	if ghost == null:
 		return
 	if not ghost_ok:
@@ -1237,6 +1277,8 @@ func _on_site_done(s: Site) -> void:
 	hud.toast("%s terminée !" % s.label)
 	if s.kind == "mine":
 		_open_mine(s.global_position)
+	if s.kind == "champ":
+		_new_field(s)
 	if s.kind == "caserne":
 		var p := s.global_position
 		casernes.append({"nom": "Caserne %d" % (casernes.size() + 1), "rect": s.footprint.grow(0.5), "door": p + Vector3(0, 0, 6.5), "rally": p + Vector3(0, 0, 10.0), "queue": [], "t": 0.0, "label": null})
@@ -1271,6 +1313,9 @@ func _ground_at(sp: Vector2) -> Vector3:
 
 func tap(sp: Vector2) -> void:
 	var gp := _ground_at(sp)
+	if trace_kind != "":
+		_trace_tap(gp)
+		return
 	if ghost:
 		_move_ghost(Vector3(roundf(gp.x), 0, roundf(gp.z)))
 		return
@@ -2233,3 +2278,542 @@ func _army_move(gp: Vector3) -> void:
 		var off := side * (c - (cols - 1) * 0.5) * 1.3 - fwd * r * 1.4
 		army_sel[k].order_move(gp + off)
 	_bubble(gp + Vector3(0, 1.8, 0), ["move"])
+
+# ================================================================== LOT 1 : CATALOGUE DE BÂTIMENTS
+func _pp(name: String, at: Vector3, rot := 0.0, sc := 1.0) -> void:
+	put(P % name, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * sc), at))
+
+func _logpile(at: Vector3, rot: float) -> void:
+	var lg := _trunk_log()
+	var b := Basis(Vector3.UP, rot) * Basis(Vector3.FORWARD, PI / 2)
+	var side := Basis(Vector3.UP, rot) * Vector3(0, 0, 1)
+	for k in 3:
+		put_mesh(lg, Transform3D(b.scaled(Vector3(1.4, 1.0, 1.0)), at + side * (k - 1) * 0.46 + Vector3(0, 0.23, 0)))
+	for k in 2:
+		put_mesh(lg, Transform3D(b.scaled(Vector3(1.4, 1.0, 1.0)), at + side * (k - 0.5) * 0.46 + Vector3(0, 0.62, 0)))
+	put_mesh(lg, Transform3D(b.scaled(Vector3(1.4, 1.0, 1.0)), at + Vector3(0, 1.0, 0)))
+
+func put_mesh(m: Mesh, xf: Transform3D) -> void:
+	if _capturing:
+		_cap.append([m, xf])
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.transform = xf
+	add_child(mi)
+
+func _recipe(kind: String) -> void:
+	match kind:
+		"archerie":
+			_house(Vector3(0, 0, -2.5), 0.0, 6, 6, 1, "caserne")
+			for k in 3:
+				_pp("Dummy", Vector3(-2.2 + k * 2.2, 0, 3.8), PI)
+			_pp("WeaponStand", Vector3(3.0, 0, 1.4), -PI / 2)
+			_pp("Barrel", Vector3(-3.0, 0, 1.2))
+			_pp("Crate_Wooden", Vector3(-3.1, 0, 2.2), 0.4)
+		"ecurie":
+			_house(Vector3(-2.5, 0, 0), 0.0, 4, 8, 1, "ecurie")
+			for k in 4:
+				put(V % "Prop_WoodenFence_Single", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(4.6, 0, -3.1 + k * 2.06)))
+			for k in 2:
+				put(V % "Prop_WoodenFence_Single", Transform3D(Basis(), Vector3(0.6 + k * 2.06 + 0.4, 0, -4.15)))
+				put(V % "Prop_WoodenFence_Single", Transform3D(Basis(), Vector3(0.6 + k * 2.06 + 0.4, 0, 4.15)))
+			_pp("Bucket_Wooden_1", Vector3(1.0, 0, -1.0))
+			_pp("Bucket_Wooden_1", Vector3(1.3, 0, 1.6))
+			_pp("Cauldron", Vector3(3.6, 0, 0.0), 0.0, 1.1)
+			_pp("Barrel", Vector3(0.9, 0, 3.3))
+			_logpile(Vector3(2.6, 0, -3.0), 0.0)
+		"scierie":
+			_house(Vector3(0, 0, -2.5), 0.0, 4, 4, 1, "")
+			_pp("Workbench", Vector3(0, 0, 1.4))
+			_logpile(Vector3(-2.2, 0, 3.0), 0.0)
+			_logpile(Vector3(1.6, 0, 3.2), 0.3)
+			put(V % "Prop_Wagon", Transform3D(Basis(Vector3.UP, -0.6), Vector3(2.6, 0, -0.4)))
+			_pp("Axe_Bronze", Vector3(-0.6, 0.9, 1.4), 0.4)
+		"taverne":
+			_house(Vector3(0, 0, -1.2), 0.0, 6, 6, 2, "")
+			_pp("Table_Large", Vector3(0, 0, 3.2))
+			_pp("Bench", Vector3(0, 0, 2.55))
+			_pp("Bench", Vector3(0, 0, 3.85), PI)
+			_pp("Mug", Vector3(-0.5, 0.81, 3.2))
+			_pp("Mug", Vector3(0.6, 0.81, 3.1))
+			_pp("Barrel", Vector3(3.3, 0, 2.3))
+			_pp("Barrel", Vector3(3.6, 0, 3.1))
+			_pp("Lantern_Wall", Vector3(1.8, 1.2, 1.85))
+			_pp("Lantern_Wall", Vector3(-1.8, 1.2, 1.85))
+			_pp("Stool", Vector3(-2.6, 0, 3.0))
+		"marche":
+			_pp("Stall_Empty", Vector3(-3.4, 0, -2.4))
+			_pp("Stall_Empty", Vector3(0.0, 0, -2.7))
+			_pp("Stall_Empty", Vector3(3.4, 0, -2.4))
+			_pp("Stall_Cart_Empty", Vector3(-2.4, 0, 2.4), PI)
+			_pp("Stall_Cart_Empty", Vector3(3.6, 0, 2.4), PI)
+			_pp("FarmCrate_Apple", Vector3(-3.4, 0.9, -2.4))
+			_pp("FarmCrate_Carrot", Vector3(0.0, 0.9, -2.7))
+			_pp("Barrel_Apples", Vector3(3.4, 0, -1.5))
+			_pp("FarmCrate_Carrot", Vector3(-2.0, 0.9, 2.4))
+			_pp("FarmCrate_Apple", Vector3(3.2, 0.9, 2.4))
+			_pp("Barrel", Vector3(5.0, 0, 0.2))
+			_pp("Crate_Wooden", Vector3(-5.0, 0, 0.4), 0.3)
+			_pp("Coin_Pile_2", Vector3(0.4, 0.9, -2.6))
+			put(V % "Prop_Wagon", Transform3D(Basis(Vector3.UP, 1.4), Vector3(0.4, 0, 1.0)))
+		"arene":
+			for k in 20:
+				if k == 5 or k == 4:
+					continue
+				var a := float(k) / 20.0 * TAU
+				put(V % "Prop_WoodenFence_Single", Transform3D(Basis(Vector3.UP, -a - PI / 2), Vector3(cos(a), 0, sin(a)) * 6.5))
+			for k in 4:
+				var a2 := float(k) / 4.0 * TAU + PI / 4
+				_pp("Banner_1", Vector3(cos(a2), 0, sin(a2)) * 7.4, -a2 + PI / 2)
+				_pp("Banner_1_Cloth", Vector3(cos(a2), 0, sin(a2)) * 7.4, -a2 + PI / 2)
+				var a3 := float(k) / 4.0 * TAU
+				if k != 1:
+					_pp("Bench", Vector3(cos(a3), 0, sin(a3)) * 8.2, -a3 - PI / 2)
+				_pp("Torch_Metal", Vector3(cos(a3 + 0.3), 0, sin(a3 + 0.3)) * 7.2)
+			_pp("Dummy", Vector3(-1.4, 0, -1.0))
+			_pp("Dummy", Vector3(1.4, 0, -1.0))
+			_pp("WeaponStand", Vector3(0, 0, -5.2))
+		"champ":
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(8, 6)
+			var dm := StandardMaterial3D.new()
+			dm.albedo_color = Color(0.38, 0.27, 0.17)
+			dm.roughness = 1.0
+			pm.material = dm
+			put_mesh(pm, Transform3D(Basis(), Vector3(0, 0.02, 0)))
+			for k in 4:
+				put(V % "Prop_WoodenFence_Single", Transform3D(Basis(), Vector3(-3.0 + k * 2.06, 0, -3.3)))
+
+func _trace_icon(kind: String) -> void:
+	match kind:
+		"route":
+			for k in 4:
+				put(N % "RockPath_Square_Wide", Transform3D(Basis(), Vector3(0, 0, -1.5 + k)))
+		"palissade":
+			_palisade_seg(Vector3(-2, 0, 0), Vector3.RIGHT, 0)
+			_palisade_seg(Vector3(0, 0, 0), Vector3.RIGHT, 1)
+		"mur":
+			_wall_seg(Vector3(-2, 0, 0), Vector3.RIGHT, 0, true)
+			_wall_seg(Vector3(0, 0, 0), Vector3.RIGHT, 1, true)
+		"portail":
+			_gate_items(Vector3.ZERO, Vector3.RIGHT, "mur")
+
+# ---------------------------------------------------------------- champs de blé
+var fields: Array[Dictionary] = []
+
+func _new_field(s: Site) -> void:
+	var c := s.global_position
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh(N % "Grass_Wispy_Tall")
+	var pts: Array[Vector3] = []
+	var z := -2.4
+	while z <= 2.5:
+		var x := -3.6
+		while x <= 3.6:
+			pts.append(Vector3(x + rng.randf_range(-0.12, 0.12), 0, z + rng.randf_range(-0.08, 0.08)))
+			x += 0.42
+		z += 0.55
+	mm.instance_count = pts.size()
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.position = c
+	var wm: StandardMaterial3D = null
+	if mm.mesh and mm.mesh.surface_get_material(0) is StandardMaterial3D:
+		wm = (mm.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+		mi.material_override = wm
+	add_child(mi)
+	var f := {"pos": c, "rect": Rect2(c.x - 4, c.z - 3, 8, 6), "stage": 0, "work": 0.0, "grow": 0.0, "mm": mm, "mi": mi, "mat": wm, "pts": pts, "label": null}
+	fields.append(f)
+	_field_visual(f)
+
+func _field_visual(f: Dictionary) -> void:
+	var mm: MultiMesh = f["mm"]
+	var pts: Array[Vector3] = f["pts"]
+	var st: int = f["stage"]
+	var g := 0.0
+	if st == 1:
+		g = 0.15 + 0.85 * float(f["grow"])
+	elif st == 2:
+		g = 1.0
+	(f["mi"] as Node3D).visible = st > 0
+	for k in pts.size():
+		var sc := g * (0.48 + 0.1 * sin(k * 1.7))
+		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, k * 0.9).scaled(Vector3(sc * 0.9, sc, sc * 0.9)), pts[k]))
+	if f["mat"]:
+		var green := Color(0.55, 0.9, 0.4)
+		var gold := Color(1.25, 0.95, 0.38)
+		(f["mat"] as StandardMaterial3D).albedo_color = gold if st == 2 else green.lerp(gold, float(f["grow"]) * 0.8)
+
+func _field_process(dt: float) -> void:
+	for f in fields:
+		if int(f["stage"]) == 1:
+			f["grow"] = minf(1.0, float(f["grow"]) + dt / 50.0)
+			if float(f["grow"]) >= 1.0:
+				f["stage"] = 2
+			_field_visual(f)
+
+func _field_for(v: Villager) -> Variant:
+	var best = null
+	var bd := 1e9
+	for f in fields:
+		var n := 0
+		for o in villagers:
+			if o.task == "farm" and o.get_meta("field", null) == f:
+				n += 1
+		if n >= 3:
+			continue
+		var d := v.global_position.distance_to(f["pos"])
+		if d < bd:
+			bd = d
+			best = f
+	return best
+
+func farm_anim(v: Villager) -> String:
+	var f = v.get_meta("field", null)
+	if f == null:
+		return ["Farm_Harvest", "Farm_Watering", "Farm_PlantSeed"][int(v.nom.length()) % 3]
+	return ["Farm_PlantSeed", "Farm_Watering", "Farm_Harvest"][int(f["stage"])]
+
+func farm_tick(v: Villager, dt: float) -> void:
+	var f = v.get_meta("field", null)
+	v.work_t += dt
+	if f == null:
+		if v.work_t >= 4.0:
+			v.work_t = 0.0
+			deposit("nourriture", 3)
+		return
+	match int(f["stage"]):
+		0:
+			f["work"] = float(f["work"]) + dt
+			if float(f["work"]) >= 8.0:
+				f["work"] = 0.0
+				f["stage"] = 1
+				f["grow"] = 0.0
+				_float_text("Semé !", (f["pos"] as Vector3) + Vector3(0, 2, 0), Color(0.7, 1.0, 0.5))
+				_field_visual(f)
+		1:
+			f["grow"] = minf(1.0, float(f["grow"]) + dt / 120.0)
+		2:
+			f["work"] = float(f["work"]) + dt
+			if float(f["work"]) >= 8.0:
+				f["work"] = 0.0
+				f["stage"] = 0
+				f["grow"] = 0.0
+				deposit("nourriture", 50)
+				_float_text("Récolte : +50 nourriture", (f["pos"] as Vector3) + Vector3(0, 2.4, 0), Color(1.0, 0.85, 0.35))
+				_field_visual(f)
+
+# ---------------------------------------------------------------- tracés : routes, palissades, murs, portails
+var trace_kind := ""
+var trace_a = null
+var trace_items: Array = []
+var trace_marker: Node3D
+var wall_segs: Array[Dictionary] = []
+
+func _start_trace(kind: String) -> void:
+	_clear_trace()
+	trace_kind = kind
+	if kind == "portail":
+		hud.toast("Touche un mur ou une palissade pour y poser le grand portail")
+	else:
+		hud.toast("Touche le point de départ, puis le point d'arrivée")
+	hud.show_place(true)
+
+func _clear_trace() -> void:
+	trace_kind = ""
+	trace_a = null
+	trace_items.clear()
+	if trace_marker:
+		trace_marker.queue_free()
+		trace_marker = null
+
+func _snap_dir(d: Vector3) -> Vector3:
+	var a := atan2(d.z, d.x)
+	a = roundf(a / (PI / 4)) * (PI / 4)
+	return Vector3(cos(a), 0, sin(a))
+
+func _line_points(a: Vector3, b: Vector3) -> Array[Vector3]:
+	var d := b - a
+	d.y = 0
+	var dir := _snap_dir(d)
+	var n := maxi(1, int(round(d.length() / 2.0)))
+	var out: Array[Vector3] = []
+	for i in n + 1:
+		out.append(a + dir * 2.0 * i)
+	return out
+
+func _wall_seg(p: Vector3, dir: Vector3, seg: int, post_start: bool) -> void:
+	var rot := atan2(-dir.z, dir.x)
+	var mid := p + dir
+	_cap_or_put(V % "Wall_UnevenBrick_Straight", Transform3D(Basis(Vector3.UP, rot), mid + Vector3(-dir.z, 0, dir.x) * 0.1), seg)
+	_cap_or_put(V % "Wall_UnevenBrick_Straight", Transform3D(Basis(Vector3.UP, rot + PI), mid - Vector3(-dir.z, 0, dir.x) * 0.1), seg)
+	if post_start:
+		_cap_or_put(V % "Corner_Exterior_Brick", Transform3D(Basis(Vector3.UP, rot), p), seg)
+	_cap_or_put(V % "Corner_Exterior_Brick", Transform3D(Basis(Vector3.UP, rot), p + dir * 2.0), seg)
+
+func _palisade_seg(p: Vector3, dir: Vector3, seg: int) -> void:
+	var lg := _trunk_log()
+	for k in 5:
+		var h := 2.5 + 0.25 * sin(seg * 3.1 + k * 1.7)
+		var at := p + dir * (0.2 + 0.4 * k)
+		if _capturing:
+			_cap.append([lg, Transform3D(Basis().scaled(Vector3(1.0, h, 1.0)), at + Vector3(0, h * 0.5, 0)), seg])
+		else:
+			trace_items.append([lg, Transform3D(Basis().scaled(Vector3(1.0, h, 1.0)), at + Vector3(0, h * 0.5, 0)), seg])
+
+func _cap_or_put(path: String, xf: Transform3D, seg: int) -> void:
+	if _capturing:
+		_cap.append([path, xf, seg])
+	else:
+		trace_items.append([path, xf, seg])
+
+func _trace_tap(gp: Vector3) -> void:
+	var p := Vector3(roundf(gp.x), 0, roundf(gp.z))
+	if trace_kind == "portail":
+		_place_gate(gp)
+		return
+	if trace_a == null:
+		trace_a = p
+		if trace_marker:
+			trace_marker.queue_free()
+		trace_marker = Node3D.new()
+		var fl := MeshInstance3D.new()
+		fl.mesh = mesh(P % "Banner_1")
+		trace_marker.add_child(fl)
+		trace_marker.position = p
+		add_child(trace_marker)
+		hud.toast("Départ posé : touche maintenant le point d'arrivée")
+		return
+	_preview_line(trace_a, p)
+
+func _preview_line(a: Vector3, b: Vector3) -> void:
+	trace_items.clear()
+	if trace_marker:
+		trace_marker.queue_free()
+	trace_marker = Node3D.new()
+	add_child(trace_marker)
+	var pts := _line_points(a, b)
+	var dir := _snap_dir(b - a)
+	var segs := pts.size() - 1
+	for i in segs:
+		match trace_kind:
+			"mur":
+				_wall_seg(pts[i], dir, i, i == 0)
+			"palissade":
+				_palisade_seg(pts[i], dir, i)
+			"route":
+				for k in 2:
+					trace_items.append([N % "RockPath_Square_Wide", Transform3D(Basis(Vector3.UP, atan2(-dir.z, dir.x)), pts[i] + dir * (0.5 + k) + Vector3(0, 0.02, 0)), i])
+	var gm := StandardMaterial3D.new()
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.albedo_color = Color(0.3, 1.0, 0.4, 0.4)
+	for it in trace_items:
+		var m: Mesh = it[0] if it[0] is Mesh else mesh(String(it[0]))
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.transform = it[1]
+		mi.material_override = gm
+		trace_marker.add_child(mi)
+	var b2: Dictionary = BUILDS[trace_kind]
+	var cost := ""
+	for r in b2["cost"].keys():
+		cost += "%d %s " % [int(b2["cost"][r]) * segs, RES_NAMES[r]]
+	trace_marker.set_meta("segs", segs)
+	trace_marker.set_meta("a", a)
+	trace_marker.set_meta("dir", dir)
+	trace_marker.set_meta("pts", pts)
+	hud.toast("%s : %d m — coût %s· Valider pour construire" % [b2["label"], segs * 2, cost])
+
+func _trace_ok() -> void:
+	if trace_marker == null or not trace_marker.has_meta("segs"):
+		hud.toast("Touche d'abord le départ et l'arrivée")
+		return
+	var segs: int = trace_marker.get_meta("segs")
+	var b: Dictionary = BUILDS[trace_kind]
+	for r in b["cost"].keys():
+		if int(res[r]) < int(b["cost"][r]) * segs:
+			hud.toast("Pas assez de %s" % RES_NAMES[r])
+			return
+	for r in b["cost"].keys():
+		res[r] = int(res[r]) - int(b["cost"][r]) * segs
+		hud.set_res(r, int(res[r]))
+	var pts: Array = trace_marker.get_meta("pts")
+	var dir: Vector3 = trace_marker.get_meta("dir")
+	build_trace(trace_kind, pts, dir, trace_items.duplicate())
+	_cancel_place()
+
+func build_trace(kind: String, pts: Array, dir: Vector3, items: Array) -> void:
+	if kind == "route":
+		for i in pts.size() - 1:
+			_stroke(Vector2(pts[i].x, pts[i].z), Vector2(pts[i + 1].x, pts[i + 1].z), 1.4)
+		_mask_tex.update(path_img)
+		for it in items:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh(String(it[0]))
+			mi.transform = it[1]
+			add_child(mi)
+		hud.toast("Route tracée : on y marche plus vite")
+		return
+	var a: Vector3 = pts[0]
+	var b: Vector3 = pts[pts.size() - 1]
+	var c := (a + b) * 0.5
+	var s := Site.new()
+	s.kind = kind
+	s.label = String(BUILDS[kind]["label"])
+	s.work_needed = float(BUILDS[kind]["work"]) * (pts.size() - 1)
+	s.footprint = Rect2(minf(a.x, b.x), minf(a.z, b.z), maxf(absf(a.x - b.x), 0.6), maxf(absf(a.z - b.z), 0.6))
+	add_child(s)
+	s.build_from(items, self, c)
+	s.finished.connect(_on_site_done)
+	sites.append(s)
+	for i in pts.size() - 1:
+		var p0: Vector3 = pts[i]
+		var p1: Vector3 = pts[i + 1]
+		var r := Rect2(minf(p0.x, p1.x) - 0.45, minf(p0.z, p1.z) - 0.45, absf(p0.x - p1.x) + 0.9, absf(p0.z - p1.z) + 0.9)
+		blocked.append(r)
+		wall_segs.append({"rect": r, "site": s, "seg": i, "a": p0, "dir": dir, "kind": kind, "gate": false})
+	var free := villagers.filter(func(v): return not v.ordered and v.task != "build")
+	free.sort_custom(func(x, y): return x.global_position.distance_to(c) < y.global_position.distance_to(c))
+	for k in mini(3, free.size()):
+		(free[k] as Villager).order("build", s, false)
+
+func _gate_items(p: Vector3, dir: Vector3, kind: String) -> void:
+	var rot := atan2(-dir.z, dir.x)
+	var mid := p + dir
+	var sideN := Vector3(-dir.z, 0, dir.x)
+	var B := Basis(Vector3.UP, rot)
+	var items := [
+		[V % "Wall_Arch", Transform3D(B.scaled(Vector3(1, 1.25, 1)), mid + sideN * 0.12)],
+		[V % "Wall_Arch", Transform3D((B * Basis(Vector3.UP, PI)).scaled(Vector3(1, 1.25, 1)), mid - sideN * 0.12)],
+		[V % "Corner_Exterior_Brick", Transform3D(B.scaled(Vector3(1.5, 1.45, 1.5)), p)],
+		[V % "Corner_Exterior_Brick", Transform3D(B.scaled(Vector3(1.5, 1.45, 1.5)), p + dir * 2.0)],
+		[P % "Banner_1", Transform3D(B, p + sideN * 0.5 + Vector3(0, 1.6, 0))],
+		[P % "Banner_1_Cloth", Transform3D(B, p + sideN * 0.5 + Vector3(0, 1.6, 0))],
+		[P % "Banner_1", Transform3D(B, p + dir * 2.0 + sideN * 0.5 + Vector3(0, 1.6, 0))],
+		[P % "Banner_1_Cloth", Transform3D(B, p + dir * 2.0 + sideN * 0.5 + Vector3(0, 1.6, 0))],
+		[P % "Torch_Metal", Transform3D(B, p + sideN * 0.9 - dir * 0.4)],
+		[P % "Torch_Metal", Transform3D(B, p + dir * 2.4 + sideN * 0.9)],
+	]
+	for it in items:
+		if _capturing:
+			_cap.append(it)
+		else:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh(String(it[0]))
+			mi.transform = it[1]
+			add_child(mi)
+
+func _place_gate(gp: Vector3) -> void:
+	for w in wall_segs:
+		if w["gate"] or not (w["rect"] as Rect2).grow(1.2).has_point(Vector2(gp.x, gp.z)):
+			continue
+		var s: Site = w["site"]
+		if not s.done:
+			hud.toast("Le mur doit d'abord être construit")
+			return
+		var b: Dictionary = BUILDS["portail"]
+		for r in b["cost"].keys():
+			if int(res[r]) < int(b["cost"][r]):
+				hud.toast("Pas assez de %s" % RES_NAMES[r])
+				return
+		for r in b["cost"].keys():
+			res[r] = int(res[r]) - int(b["cost"][r])
+			hud.set_res(r, int(res[r]))
+		for p in s.pieces:
+			if p.has_meta("seg") and int(p.get_meta("seg")) == int(w["seg"]):
+				p.visible = false
+		blocked.erase(w["rect"])
+		w["gate"] = true
+		_gate_items(w["a"], w["dir"], String(w["kind"]))
+		_float_text("Grand portail !", (w["a"] as Vector3) + (w["dir"] as Vector3) + Vector3(0, 5, 0), Color(1.0, 0.85, 0.35))
+		_cancel_place()
+		print("AUTOTEST portail pose")
+		return
+	hud.toast("Touche un mur ou une palissade déjà construits")
+
+# ---------------------------------------------------------------- test automatique du lot 1
+func find_free(kind: String, around: Vector3) -> Vector3:
+	ghost_kind = kind
+	for r in range(0, 40, 2):
+		for k in 16:
+			var a := float(k) / 16.0 * TAU
+			var p := around + Vector3(cos(a), 0, sin(a)) * r
+			p = Vector3(roundf(p.x), 0, roundf(p.z))
+			var rect := _ghost_rect(p)
+			var ok := true
+			for bl in blocked:
+				if bl.intersects(rect):
+					ok = false
+					break
+			if ok:
+				for t in trees:
+					if int(t["wood"]) > 0 and rect.has_point(Vector2(t["pos"].x, t["pos"].z)):
+						ok = false
+						break
+			if ok:
+				return p
+	return around
+
+func _autotest_lot1() -> void:
+	Engine.time_scale = 1.0
+	for k in res.keys():
+		res[k] = 5000 if k != "pieces" else 0
+	await get_tree().create_timer(1.0).timeout
+	_on_bar("village")
+	print("AUTOTEST vue menu")
+	await get_tree().create_timer(10.0).timeout
+	hud.close_build_menu()
+	var plan := [["archerie", Vector3(-22, 0, 30)], ["ecurie", Vector3(-36, 0, 32)], ["scierie", Vector3(-24, 0, 46)], ["taverne", Vector3(10, 0, 30)],
+		["marche", Vector3(10, 0, 46)], ["arene", Vector3(-6, 0, 58)], ["champ", Vector3(26, 0, 46)], ["champ", Vector3(36, 0, 46)]]
+	var made := []
+	for it in plan:
+		var at := find_free(String(it[0]), it[1])
+		var s := place_site(String(it[0]), at)
+		made.append([String(it[0]), s])
+	# remparts : mur de pierre, palissade, route
+	var wa := Vector3(-30, 0, 18)
+	var pts := _line_points(wa, Vector3(-14, 0, 18))
+	trace_kind = "mur"
+	_preview_line(wa, Vector3(-14, 0, 18))
+	build_trace("mur", pts, Vector3.RIGHT, trace_items.duplicate())
+	_cancel_place()
+	trace_kind = "palissade"
+	_preview_line(Vector3(-30, 0, 20), Vector3(-30, 0, 34))
+	build_trace("palissade", _line_points(Vector3(-30, 0, 20), Vector3(-30, 0, 34)), Vector3(0, 0, 1), trace_items.duplicate())
+	_cancel_place()
+	trace_kind = "route"
+	_preview_line(Vector3(0, 0, 9), Vector3(-22, 0, 24))
+	build_trace("route", _line_points(Vector3(0, 0, 9), Vector3(-22, 0, 24)), _snap_dir(Vector3(-22, 0, 15)), trace_items.duplicate())
+	_cancel_place()
+	# chantier visible un instant, puis achèvement pour la revue
+	rig.focus_on(Vector3(-22, 0, 32))
+	rig.target_dist = 30.0
+	print("AUTOTEST vue chantiers")
+	await get_tree().create_timer(14.0).timeout
+	for s in sites:
+		if not s.done:
+			s.add_work(9999.0)
+	_place_gate(Vector3(-21, 0, 18))
+	for f in fields:
+		f["stage"] = 1
+		f["grow"] = 0.5
+		_field_visual(f)
+	fields[fields.size() - 1]["stage"] = 2
+	_field_visual(fields[fields.size() - 1])
+	var views := [["archerie", 20.0], ["ecurie", 22.0], ["scierie", 20.0], ["taverne", 20.0], ["marche", 20.0], ["arene", 30.0], ["champ", 22.0]]
+	for v in views:
+		for m in made:
+			if m[0] == v[0]:
+				rig.focus_on((m[1] as Site).global_position + Vector3(0, 0, 1))
+				rig.target_dist = float(v[1])
+				break
+		await get_tree().create_timer(1.0).timeout
+		print("AUTOTEST vue %s" % v[0])
+		await get_tree().create_timer(12.0).timeout
+	rig.focus_on(Vector3(-22, 0, 19))
+	rig.target_dist = 26.0
+	await get_tree().create_timer(1.0).timeout
+	print("AUTOTEST vue remparts")
