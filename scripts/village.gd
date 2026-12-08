@@ -918,7 +918,8 @@ func _autotest() -> bool:
 
 func _game_ready() -> void:
 	for k in res.keys():
-		hud.set_res(k, int(res[k]))
+		if k != "pieces":
+			hud.set_res(k, int(res[k]))
 	_icon_tex["chop"] = load("res://assets/ui/039_axe.png")
 	_icon_tex["log"] = load("res://assets/ui/030_Wood_Log_A.png")
 	_icon_tex["build"] = load("res://assets/ui/041_hammer.png")
@@ -1696,7 +1697,7 @@ func _arrive_stop() -> void:
 		var b := (v as Villager).bourse
 		_settle(v, R, h["pos"])
 		paid += maxi((v as Villager).paye_hier, 0)
-	var top := (h["pos"] as Vector3) + Vector3(0, 7.0, 0)
+	var top := (h["pos"] as Vector3) + Vector3(0, 4.8, 0)
 	if paid > 0:
 		_float_text("+%d or aux habitants" % paid, top, Color(1.0, 0.85, 0.3))
 	var net := int(res["or"]) - before_or
@@ -1708,7 +1709,8 @@ func _arrive_stop() -> void:
 		tw.tween_property(c, "scale", Vector3.ONE * 0.01, 0.4)
 		tw.tween_callback(c.queue_free)
 	for k in res.keys():
-		hud.set_res(k, int(res[k]))
+		if k != "pieces":
+			hud.set_res(k, int(res[k]))
 	tour["state"] = "stop"
 	tour["t"] = 2.5
 	print("AUTOTEST tournee arret %s habitants=%d or=%d" % [h["nom"], (h["occupants"] as Array).size(), int(res["or"])])
@@ -1743,7 +1745,8 @@ func _finish_tour(instant: bool) -> void:
 		_arrive()
 		news.append("Un nouveau villageois arrive au village.")
 	for k in res.keys():
-		hud.set_res(k, int(res[k]))
+		if k != "pieces":
+			hud.set_res(k, int(res[k]))
 	_update_pop()
 	var tot := int(R["loyers"]) + int(R["taxes"]) + int(R["vivres"]) + int(R["marché"]) + int(R["ventes"])
 	var msg := "Jour %d — Recettes +%d or · Salaires −%d or" % [day - 1, tot, int(R["salaires"])]
