@@ -27,6 +27,9 @@ adb shell input tap 2295 168; sleep 20; cap 03_vue_ensemble
 adb shell input tap 2130 168; sleep 25; cap 04_1000_soldats
 adb shell input tap 2295 168; sleep 20; cap 05_retour_zoom
 adb shell input tap 1200 990; sleep 1; cap 06_barre_bas
+mkdir -p emu/controle
+adb pull /sdcard/Android/data/$P/files/controle/. emu/controle/ || true
+ls -la emu/controle
 adb logcat -d > emu/logcat_full.txt
 grep -E "PERF " emu/logcat_full.txt | tail -40 > emu/fps.txt
 grep -iE "godot|SCRIPT ERROR|FATAL|crash|ANR" emu/logcat_full.txt | tail -400 > emu/logcat_godot.txt

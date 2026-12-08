@@ -520,6 +520,35 @@ func _make_icons() -> void:
 		(c as MeshInstance3D).material_override = gm
 	hud.set_icon("or", hud.icon3d(gold, 0.6, -0.5))
 	hud.set_icon("pieces", hud.icon3d(_node_of([[P % "Pouch_Large", Transform3D()]]), 0.5, -0.3))
+	_debug_dump()
+
+func _debug_dump() -> void:
+	## Contrôle qualité : enregistre les icônes et des portraits de test dans user://controle/ (récupérés par le test émulateur).
+	var extra := {}
+	for k in 2:
+		var f := make_person("Female_Peasant", false)
+		extra["femme_%d" % k] = hud.icon3d(f, 0.0, -0.05, true, true)
+		_play(f, "Idle_Loop")
+	var m := make_person("Male_Peasant", true)
+	extra["homme"] = hud.icon3d(m, 0.0, -0.05, true, true)
+	_play(m, "Idle_Loop")
+	for i in 8:
+		await get_tree().process_frame
+	var dir := "user://controle"
+	if OS.get_name() == "Android":
+		dir = "/storage/emulated/0/Android/data/fr.thomas.royaumes/files/controle"
+	DirAccess.make_dir_recursive_absolute(dir)
+	for k in hud._icons.keys():
+		var tr: TextureRect = hud._icons[k]
+		if tr.texture:
+			var im := tr.texture.get_image()
+			if im:
+				im.save_png(dir + "/icone_%s.png" % k)
+	for k in extra.keys():
+		var im2 := (extra[k] as Texture2D).get_image()
+		if im2:
+			im2.save_png(dir + "/portrait_%s.png" % k)
+	print("CONTROLE icones enregistrees")
 
 # ------------------------------------------------------------------ nature
 func _nature() -> void:
