@@ -490,8 +490,8 @@ func _make_icons() -> void:
 	hud.set_icon("village", hud.icon3d(_node_of(_cap), 0.65, -0.42))
 	# Armée : un guerrier en garde (animé)
 	var w := make_soldier("guerrier")
-	hud.set_icon("armee", hud.icon3d(w, 0.35, -0.08, true, true))
-	_play(w, "Idle_Shield_Loop")
+	hud.set_icon("armee", hud.icon3d(w, 0.75, -0.08, true, true))
+	_play(w, "Idle_Loop")
 	# Peuple : une villageoise (animée)
 	var v := make_person("Female_Peasant", false)
 	hud.set_icon("peuple", hud.icon3d(v, 0.3, -0.08, true, true))
@@ -502,13 +502,18 @@ func _make_icons() -> void:
 	hud.set_icon("carte", hud.icon3d(_node_of([[P % "Scroll_1", Transform3D()], [P % "Scroll_2", Transform3D(Basis(Vector3.UP, 0.9), Vector3(0.12, 0, 0.12))]]), 0.5, -0.55))
 	hud.set_icon("vue", hud.icon3d(_node_of([[N % "Pine_1", Transform3D(Basis(), Vector3(-2.2, 0, 0))], [N % "CommonTree_2", Transform3D(Basis(), Vector3(1.8, 0, -1))], [N % "Rock_Medium_2", Transform3D(Basis(), Vector3(0.5, 0, 2.2))]]), 0.5, -0.5))
 	# ressources
-	var lm := mesh(V % "Roof_Log")
-	var h := 0.3
-	if lm:
-		h = lm.get_aabb().size.y
-	hud.set_icon("bois", hud.icon3d(_node_of([[V % "Roof_Log", Transform3D(Basis(), Vector3(0, 0, -h * 0.52))], [V % "Roof_Log", Transform3D(Basis(), Vector3(0, 0, h * 0.52))], [V % "Roof_Log", Transform3D(Basis(), Vector3(0, h * 0.85, 0))]]), 0.9, -0.35))
+	# bûches : la poutre de faîtage raccourcie (10,7 m -> 1,6 m) empilée en pyramide, hache posée dessus
+	var lb := Basis().scaled(Vector3(1.0, 1.0, 0.15))
+	var y0 := -3.85
+	hud.set_icon("bois", hud.icon3d(_node_of([
+		[V % "Roof_Log", Transform3D(lb, Vector3(-0.58, y0, 0))],
+		[V % "Roof_Log", Transform3D(lb, Vector3(0.58, y0, 0))],
+		[V % "Roof_Log", Transform3D(lb, Vector3(0.0, y0 + 1.0, 0))],
+		[P % "Axe_Bronze", Transform3D(Basis.from_euler(Vector3(0.0, 0.3, PI / 2 - 0.25)).scaled(Vector3.ONE * 1.6), Vector3(0.9, 1.0, 0.5))]]), 0.75, -0.3))
 	hud.set_icon("nourriture", hud.icon3d(_node_of([[P % "Barrel_Apples", Transform3D()]]), 0.6, -0.5))
-	hud.set_icon("pierre", hud.icon3d(_node_of([[N % "Rock_Medium_1", Transform3D()]]), 0.6, -0.35))
+	var rk := mesh(N % "Rock_Medium_1")
+	var rs := 0.45 / maxf(rk.get_aabb().size.y, 0.01) if rk else 1.0
+	hud.set_icon("pierre", hud.icon3d(_node_of([[N % "Rock_Medium_1", Transform3D(Basis().scaled(Vector3.ONE * rs), Vector3.ZERO)], [P % "Pickaxe_Bronze", Transform3D(Basis.from_euler(Vector3(0, 0.4, -0.9)), Vector3(0.25, 0.35, 0.15))]]), 0.6, -0.3))
 	var gold := _node_of([[P % "Coin_Pile_2", Transform3D()]])
 	var gm := StandardMaterial3D.new()
 	gm.albedo_color = Color(1.0, 0.78, 0.25)
@@ -518,7 +523,7 @@ func _make_icons() -> void:
 	gm.emission = Color(0.35, 0.22, 0.02)
 	for c in gold.get_children():
 		(c as MeshInstance3D).material_override = gm
-	hud.set_icon("or", hud.icon3d(gold, 0.6, -0.5))
+	hud.set_icon("or", hud.icon3d(gold, 0.6, -0.3))
 	hud.set_icon("pieces", hud.icon3d(_node_of([[P % "Pouch_Large", Transform3D()]]), 0.5, -0.3))
 	_debug_dump()
 

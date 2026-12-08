@@ -349,8 +349,8 @@ func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45, live := false, portrait :=
 	cam.size = r * 2.05
 	if portrait:
 		# buste : tête et épaules
-		c = Vector3(c.x, aabb.position.y + aabb.size.y * 0.74, c.z)
-		cam.size = aabb.size.y * 0.62
+		c = Vector3(c.x, aabb.position.y + aabb.size.y * 0.7, c.z)
+		cam.size = aabb.size.y * 0.7
 	cam.near = 0.01
 	cam.far = r * 10.0
 	w.add_child(cam)
@@ -359,14 +359,18 @@ func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45, live := false, portrait :=
 	cam.current = true
 	var l := DirectionalLight3D.new()
 	l.rotation = Vector3(-0.9, 0.6, 0.0)
-	l.light_energy = 1.1
+	l.light_energy = 1.5
+	var fill := DirectionalLight3D.new()
+	fill.rotation = Vector3(-0.3, -2.4, 0.0)
+	fill.light_energy = 0.55
+	w.add_child(fill)
 	w.add_child(l)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.background_color = Color(0, 0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(1, 1, 1)
-	env.ambient_light_energy = 0.65
+	env.ambient_light_energy = 0.8
 	var we := WorldEnvironment.new()
 	we.environment = env
 	w.add_child(we)
