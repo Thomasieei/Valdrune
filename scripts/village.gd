@@ -480,33 +480,38 @@ func _node_of(items: Array) -> Node3D:
 	return root
 
 func _trunk_log() -> Mesh:
-	## Tronçon de 1 m pris à la base du tronc de CommonTree_1 (écorce uniquement), couché sur l'axe X.
+	## Bûche : cylindre habillé de l'écorce du pack (Bark_NormalTree) + faces de coupe claires aux deux bouts. Axe Y.
 	if _mesh.has("log"):
 		return _mesh["log"]
+	var bark: Material = null
 	var src := mesh(N % "CommonTree_1")
-	var out := ArrayMesh.new()
 	if src:
 		for si in src.get_surface_count():
-			var mat := src.surface_get_material(si)
-			if mat == null or not String(mat.resource_name).to_lower().contains("bark"):
-				continue
-			var a: Array = src.surface_get_arrays(si)
-			var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-			var ni := PackedInt32Array()
-			for t in range(0, idx.size(), 3):
-				if vs[idx[t]].y < 1.0 and vs[idx[t + 1]].y < 1.0 and vs[idx[t + 2]].y < 1.0 and vs[idx[t]].y > 0.05:
-					ni.append(idx[t]); ni.append(idx[t + 1]); ni.append(idx[t + 2])
-			if ni.size() < 3:
-				continue
-			for k in vs.size():
-				vs[k] = vs[k] - Vector3(0, 0.5, 0)
-			a[Mesh.ARRAY_VERTEX] = vs
-			a[Mesh.ARRAY_INDEX] = ni
-			for ck in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
-				a[ck] = null
-			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-			out.surface_set_material(out.get_surface_count() - 1, mat)
+			var m := src.surface_get_material(si)
+			if m and String(m.resource_name).to_lower().contains("bark"):
+				bark = m
+	var out := ArrayMesh.new()
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.21; cy.bottom_radius = 0.23; cy.height = 1.0; cy.radial_segments = 14; cy.rings = 1
+	cy.cap_top = false; cy.cap_bottom = false
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, cy.get_mesh_arrays())
+	if bark is StandardMaterial3D:
+		var bm: StandardMaterial3D = (bark as StandardMaterial3D).duplicate()
+		bm.uv1_scale = Vector3(2.0, 1.0, 1.0)
+		out.surface_set_material(0, bm)
+	var cut := StandardMaterial3D.new()
+	cut.albedo_color = Color(0.86, 0.68, 0.45)
+	cut.roughness = 0.85
+	for e in [-1.0, 1.0]:
+		var cap := CylinderMesh.new()
+		cap.top_radius = 0.205 if e > 0 else 0.225; cap.bottom_radius = cap.top_radius; cap.height = 0.01; cap.radial_segments = 14; cap.rings = 1
+		var ca := cap.get_mesh_arrays()
+		var cv: PackedVector3Array = ca[Mesh.ARRAY_VERTEX]
+		for k in cv.size():
+			cv[k] += Vector3(0, e * 0.5, 0)
+		ca[Mesh.ARRAY_VERTEX] = cv
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ca)
+		out.surface_set_material(out.get_surface_count() - 1, cut)
 	_mesh["log"] = out
 	return out
 
