@@ -80,106 +80,138 @@ func _icon_rect(slot: String, px: float, tex: Texture2D) -> TextureRect:
 	_icons[slot] = tr
 	return tr
 
+# ---------------------------------------------------------------- style « médaillon »
+const GOLD := Color(0.97, 0.78, 0.33)
+const NAVY := Color(0.11, 0.13, 0.22)
+
+func _flat(bg: Color, radius: int, border := 0, bcol := GOLD, shadow := 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.set_border_width_all(border)
+	sb.border_color = bcol
+	sb.anti_aliasing = true
+	if shadow > 0:
+		sb.shadow_size = shadow
+		sb.shadow_color = Color(0, 0, 0, 0.45)
+		sb.shadow_offset = Vector2(0, 4)
+	return sb
+
+func _medallion(slot: String, title: String, d: float, icon_px: float) -> Button:
+	## Bouton rond doré avec icône 3D qui déborde et ruban rouge sous le médaillon.
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(d, d)
+	b.pivot_offset = Vector2(d, d) * 0.5
+	var n := _flat(NAVY, int(d * 0.5), 5, GOLD, 10)
+	var inner := _flat(Color(0.2, 0.25, 0.42), int(d * 0.5), 5, Color(1.0, 0.9, 0.55), 14)
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", n)
+	b.add_theme_stylebox_override("pressed", inner)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	# halo intérieur
+	var halo := Panel.new()
+	halo.add_theme_stylebox_override("panel", _flat(Color(0.3, 0.38, 0.62, 0.55), int(d * 0.38)))
+	halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	halo.position = Vector2(d * 0.12, d * 0.1)
+	halo.size = Vector2(d * 0.76, d * 0.6)
+	b.add_child(halo)
+	var ic := _icon_rect(slot, icon_px, null)
+	ic.position = Vector2((d - icon_px) * 0.5, (d - icon_px) * 0.5 - d * 0.12)
+	ic.size = Vector2(icon_px, icon_px)
+	b.add_child(ic)
+	if title != "":
+		var rib := PanelContainer.new()
+		var rs := _flat(Color(0.62, 0.14, 0.1), 9, 3, GOLD, 6)
+		rs.content_margin_left = 10; rs.content_margin_right = 10; rs.content_margin_top = 1; rs.content_margin_bottom = 2
+		rib.add_theme_stylebox_override("panel", rs)
+		rib.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var l := _label(title, int(d * 0.16), Color(1, 0.97, 0.88))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rib.add_child(l)
+		b.add_child(rib)
+		rib.position = Vector2(-d * 0.08, d * 0.74)
+		rib.custom_minimum_size = Vector2(d * 1.16, 0)
+	b.button_down.connect(_squash.bind(b, true))
+	b.button_up.connect(_squash.bind(b, false))
+	return b
+
+func _squash(b: Control, down: bool) -> void:
+	var t := create_tween()
+	if down:
+		t.tween_property(b, "scale", Vector2(0.9, 0.9), 0.07)
+	else:
+		t.tween_property(b, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 # ---------------------------------------------------------------- blocs
 func _build_resources() -> void:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box("panel_brown", 14.0, 12.0))
-	p.position = Vector2(12, 10)
+	var ps := _flat(Color(0.07, 0.08, 0.13, 0.82), 26, 3, Color(0.86, 0.66, 0.3), 8)
+	ps.content_margin_left = 16; ps.content_margin_right = 20; ps.content_margin_top = 4; ps.content_margin_bottom = 4
+	p.add_theme_stylebox_override("panel", ps)
+	p.position = Vector2(14, 10)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(p)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 18)
+	hb.add_theme_constant_override("separation", 22)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(hb)
-	var res := [["bois", "032_Wood_Log_Stack", "200"], ["nourriture", "", "200"], ["pierre", "028_Stone_Chunks_Large", "100"], ["or", "063_Copper_Bars", "100"], ["pieces", "", "50"]]
-	for r in res:
+	for r in [["bois", "200"], ["nourriture", "200"], ["pierre", "100"], ["or", "100"], ["pieces", "50"]]:
 		var e := HBoxContainer.new()
-		e.add_theme_constant_override("separation", 4)
+		e.add_theme_constant_override("separation", 2)
 		e.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var t: Texture2D = null
-		if String(r[1]) != "":
-			t = _tex(String(r[1]))
-		var ic := _icon_rect(String(r[0]), 40.0, t)
-		if r[0] == "or":
-			ic.modulate = Color(1.35, 1.1, 0.35)
-		e.add_child(ic)
-		e.add_child(_label(String(r[2]), 22))
+		e.add_child(_icon_rect(String(r[0]), 50.0, null))
+		var l := _label(String(r[1]), 26, Color(1, 0.96, 0.86))
+		l.add_theme_constant_override("outline_size", 7)
+		e.add_child(l)
 		hb.add_child(e)
 
 func _build_perf() -> void:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box("panel_brown", 14.0, 10.0))
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.anchor_left = 1.0
-	p.anchor_right = 1.0
-	p.offset_left = -350.0
-	p.offset_right = -12.0
-	p.offset_top = 10.0
-	p.offset_bottom = 150.0
-	root.add_child(p)
-	_perf = _label("60 i/s · 800 unités", 20)
-	_perf.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_perf.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	p.add_child(_perf)
-	# boutons à positions fixes (tests automatisés) : centres à x = W-290, W-180, W-70 ; y = 112
-	var defs := [["−200", -290.0, -200], ["+200", -180.0, 200], ["Vue", -70.0, 0]]
-	for d in defs:
-		var b := _button(String(d[0]), "buttonLong_brown", "buttonLong_brown_pressed")
-		b.anchor_left = 1.0
-		b.anchor_right = 1.0
-		var cx: float = d[1]
-		b.offset_left = cx - 48.0
-		b.offset_right = cx + 48.0
-		b.offset_top = 112.0 - 28.0
-		b.offset_bottom = 112.0 + 28.0
-		var delta: int = d[2]
-		if delta == 0:
-			b.pressed.connect(func() -> void: overview_pressed.emit())
-		else:
-			b.pressed.connect(func() -> void: add_units.emit(delta))
-			unit_buttons.append(b)
-		root.add_child(b)
+	_perf = _label("", 15, Color(1, 1, 1, 0.7))
+	_perf.anchor_left = 1.0
+	_perf.anchor_right = 1.0
+	_perf.offset_left = -200.0
+	_perf.offset_right = -14.0
+	_perf.offset_top = 8.0
+	_perf.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(_perf)
+	# bouton Vue : médaillon centré en (W-70, 112) pour les tests automatisés
+	var b := _medallion("vue", "Vue", 92.0, 70.0)
+	b.anchor_left = 1.0
+	b.anchor_right = 1.0
+	b.offset_left = -70.0 - 46.0
+	b.offset_right = -70.0 + 46.0
+	b.offset_top = 112.0 - 56.0
+	b.offset_bottom = 112.0 + 36.0
+	b.pressed.connect(func() -> void: overview_pressed.emit())
+	root.add_child(b)
 
 func _build_bar() -> void:
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 30)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.anchor_left = 0.5
 	hb.anchor_right = 0.5
 	hb.anchor_top = 1.0
 	hb.anchor_bottom = 1.0
-	var w := 5.0 * 118.0 + 4.0 * 12.0
+	var d := 118.0
+	var w := 5.0 * d + 4.0 * 30.0
 	hb.offset_left = -w * 0.5
 	hb.offset_right = w * 0.5
-	hb.offset_top = -130.0
-	hb.offset_bottom = -12.0
+	hb.offset_top = -d - 34.0
+	hb.offset_bottom = -34.0
 	root.add_child(hb)
-	var items := [["village", "Village", ""], ["armee", "Armée", "013_sword_1handed"], ["peuple", "Peuple", ""], ["savoir", "Savoir", "012_spellbook_open"], ["carte", "Carte", ""]]
-	for it in items:
-		var b := _button("", "buttonSquare_beige", "buttonSquare_beige_pressed")
-		b.custom_minimum_size = Vector2(118, 118)
-		var vb := VBoxContainer.new()
-		vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		vb.add_theme_constant_override("separation", 0)
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(vb)
-		var t: Texture2D = null
-		if String(it[2]) != "":
-			t = _tex(String(it[2]))
-		var ic := _icon_rect(String(it[0]), 64.0, t)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		vb.add_child(ic)
-		var l := _label(String(it[1]), 19, Color(1, 0.96, 0.86))
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(l)
+	for it in [["village", "Village"], ["armee", "Armée"], ["peuple", "Peuple"], ["savoir", "Savoir"], ["carte", "Carte"]]:
+		var b := _medallion(String(it[0]), String(it[1]), d, 104.0)
 		var nm: String = it[1]
-		b.pressed.connect(func() -> void: toast("Bientôt : " + nm + " (phase 2)"))
+		b.pressed.connect(func() -> void: toast("Bientôt : " + nm))
 		hb.add_child(b)
 
 func _build_toast() -> void:
 	_toast = PanelContainer.new()
-	_toast.add_theme_stylebox_override("panel", _box("panel_brown", 14.0, 14.0))
+	var tsb := _flat(Color(0.07, 0.08, 0.13, 0.9), 18, 3, GOLD, 8)
+	tsb.content_margin_left = 16; tsb.content_margin_right = 16; tsb.content_margin_top = 8; tsb.content_margin_bottom = 8
+	_toast.add_theme_stylebox_override("panel", tsb)
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast.anchor_left = 0.5
 	_toast.anchor_right = 0.5
@@ -187,8 +219,8 @@ func _build_toast() -> void:
 	_toast.anchor_bottom = 1.0
 	_toast.offset_left = -260.0
 	_toast.offset_right = 260.0
-	_toast.offset_top = -210.0
-	_toast.offset_bottom = -150.0
+	_toast.offset_top = -240.0
+	_toast.offset_bottom = -184.0
 	_toast.modulate.a = 0.0
 	root.add_child(_toast)
 	_toast_lbl = _label("", 22)
@@ -283,13 +315,14 @@ func set_icon(slot: String, tex: Texture2D) -> void:
 	if _icons.has(slot):
 		(_icons[slot] as TextureRect).texture = tex
 
-func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45) -> Texture2D:
+func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45, live := false) -> Texture2D:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(160, 160)
 	vp.transparent_bg = true
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_4X
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_ONCE
+	vp.size = Vector2i(200, 200)
 	add_child(vp)
 	var w := Node3D.new()
 	vp.add_child(w)

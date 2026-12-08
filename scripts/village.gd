@@ -42,27 +42,7 @@ func _ready() -> void:
 	rig.setup(COURT + Vector3(-2, 0, 2))
 	rig.sun = sun
 	hud.overview_pressed.connect(rig.overview)
-	var ic := MeshInstance3D.new()
-	ic.mesh = mesh(V % "Roof_RoundTiles_4x4")
-	hud.set_icon("village", hud.icon3d(ic))
-	var ic2 := MeshInstance3D.new()
-	ic2.mesh = mesh(N % "CommonTree_1")
-	hud.set_icon("carte", hud.icon3d(ic2, 0.5, -0.25))
-	var ic3 := MeshInstance3D.new()
-	ic3.mesh = mesh(V % "Prop_Wagon")
-	hud.set_icon("peuple", hud.icon3d(ic3, 0.9, -0.35))
-	var ic4 := MeshInstance3D.new()
-	ic4.mesh = mesh(P % "FarmCrate_Apple")
-	hud.set_icon("nourriture", hud.icon3d(ic4, 0.6, -0.5))
-	var coin := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.5; cm.bottom_radius = 0.5; cm.height = 0.12
-	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(1.0, 0.8, 0.25); gm.metallic = 0.8; gm.roughness = 0.3
-	cm.material = gm
-	coin.mesh = cm
-	coin.rotation_degrees = Vector3(70, 0, 0)
-	hud.set_icon("pieces", hud.icon3d(coin, 0.3, -0.3))
+	_make_icons()
 	hud.hide_unit_buttons()
 	get_viewport().disable_3d = false
 	hud.hide_loading()
@@ -211,7 +191,13 @@ func mesh(path: String) -> Mesh:
 	_mesh[path] = m
 	return m
 
+var _capturing := false
+var _cap: Array = []
+
 func put(path: String, xf: Transform3D) -> void:
+	if _capturing:
+		_cap.append([path, xf])
+		return
 	if not _scatter.has(path):
 		_scatter[path] = []
 	_scatter[path].append(xf)
@@ -479,6 +465,52 @@ func _soldiers() -> void:
 		w.position = Vector3(18.0 + k * 2.4, 0, 0.2)
 		w.rotation.y = 0.0
 		_play(w, ["Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C"][k])
+
+# ------------------------------------------------------------------ icônes 3D de l'interface
+func _node_of(items: Array) -> Node3D:
+	var root := Node3D.new()
+	for it in items:
+		var m := mesh(String(it[0]))
+		if m == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.transform = it[1]
+		root.add_child(mi)
+	return root
+
+func _make_icons() -> void:
+	# Village : une vraie maison du jeu en miniature
+	_capturing = true
+	_cap.clear()
+	var keep_blocked := blocked.size()
+	_house(Vector3.ZERO, 0.0, 4, 4, 2)
+	blocked.resize(keep_blocked)
+	_capturing = false
+	hud.set_icon("village", hud.icon3d(_node_of(_cap), 0.65, -0.42))
+	# Armée : un guerrier en garde (animé)
+	var w := make_soldier("guerrier")
+	hud.set_icon("armee", hud.icon3d(w, 0.35, -0.12, true))
+	_play(w, "Idle_Shield_Loop")
+	# Peuple : une villageoise (animée)
+	var v := make_person("Female_Peasant", false)
+	hud.set_icon("peuple", hud.icon3d(v, 0.3, -0.12, true))
+	_play(v, "Idle_Loop")
+	# Savoir : livres et bougie
+	hud.set_icon("savoir", hud.icon3d(_node_of([[P % "Book_Stack_1", Transform3D()], [P % "Candle_1", Transform3D(Basis(), Vector3(0.28, 0, 0.1))]]), 0.6, -0.4))
+	# Carte : parchemin
+	hud.set_icon("carte", hud.icon3d(_node_of([[P % "Scroll_1", Transform3D()], [P % "Scroll_2", Transform3D(Basis(Vector3.UP, 0.9), Vector3(0.12, 0, 0.12))]]), 0.5, -0.55))
+	hud.set_icon("vue", hud.icon3d(_node_of([[P % "Key_Gold", Transform3D(Basis(Vector3.FORWARD, 0.6), Vector3.ZERO)]]), 0.2, -0.3))
+	# ressources
+	var lm := mesh(V % "Roof_Log")
+	var h := 0.3
+	if lm:
+		h = lm.get_aabb().size.y
+	hud.set_icon("bois", hud.icon3d(_node_of([[V % "Roof_Log", Transform3D(Basis(), Vector3(0, 0, -h * 0.52))], [V % "Roof_Log", Transform3D(Basis(), Vector3(0, 0, h * 0.52))], [V % "Roof_Log", Transform3D(Basis(), Vector3(0, h * 0.85, 0))]]), 0.9, -0.35))
+	hud.set_icon("nourriture", hud.icon3d(_node_of([[P % "Barrel_Apples", Transform3D()]]), 0.6, -0.5))
+	hud.set_icon("pierre", hud.icon3d(_node_of([[N % "Rock_Medium_1", Transform3D()]]), 0.6, -0.35))
+	hud.set_icon("or", hud.icon3d(_node_of([[P % "Coin_Pile_2", Transform3D()]]), 0.6, -0.5))
+	hud.set_icon("pieces", hud.icon3d(_node_of([[P % "Pouch_Large", Transform3D()]]), 0.5, -0.3))
 
 # ------------------------------------------------------------------ nature
 func _nature() -> void:
