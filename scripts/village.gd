@@ -1355,7 +1355,7 @@ func _physics_process(dt: float) -> void:
 func _autotest_run() -> void:
 	await get_tree().create_timer(4.0).timeout
 	var spots := [Vector3(-6, 0, 9), Vector3(8, 0, 9), Vector3(-9, 0, -2), Vector3(6, 0, -7)]
-	var at := spots[0]
+	var at: Vector3 = spots[0]
 	_on_build_pick("maison")
 	for sp in spots:
 		_move_ghost(sp)
