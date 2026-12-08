@@ -1,0 +1,20 @@
+name: Récupération assets CC0
+on:
+  push:
+    branches: [royaumes-fetch]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Télécharger Fantasy Props MegaKit (Quaternius, CC0)
+        run: |
+          mkdir out && cd out
+          wget -q --tries=3 -O props.zip "https://opengameart.org/sites/default/files/fantasy_props_megakitstandard.zip" || wget -q -O props.zip "https://opengameart.org/sites/default/files/fantasy_props_megakit%5Bstandard%5D.zip"
+          ls -la; unzip -q props.zip -d props; rm props.zip
+          find props -type f | sed 's/.*\.//' | sort | uniq -c
+          find props -type d
+      - name: Publier
+        run: |
+          cd out && git init -q -b royaumes-props && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "Fantasy Props MegaKit (CC0)" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" royaumes-props
