@@ -118,6 +118,22 @@ func _disc(c: Vector2, r: float) -> void:
 			if v > path_img.get_pixel(x, y).r:
 				path_img.set_pixel(x, y, Color(v, v, v))
 
+func _soft_rect(r: Rect2) -> void:
+	var p0 := _px(r.position)
+	var p1 := _px(r.end)
+	var lo := Vector2(minf(p0.x, p1.x), minf(p0.y, p1.y))
+	var hi := Vector2(maxf(p0.x, p1.x), maxf(p0.y, p1.y))
+	for y in range(int(lo.y) - 3, int(hi.y) + 4):
+		for x in range(int(lo.x) - 3, int(hi.x) + 4):
+			if x < 0 or y < 0 or x >= 512 or y >= 512:
+				continue
+			var dx := maxf(lo.x - x, x - hi.x)
+			var dy := maxf(lo.y - y, y - hi.y)
+			var d := maxf(dx, dy) + sin(x * 1.3 + y * 0.7) * 0.8
+			var v := clampf(0.5 - d / 3.0, 0.0, 0.85)
+			if v > path_img.get_pixel(x, y).r:
+				path_img.set_pixel(x, y, Color(v, v, v))
+
 func _stroke(a: Vector2, b: Vector2, r: float) -> void:
 	var n := int(a.distance_to(b) / 0.8)
 	for i in n + 1:
@@ -1292,6 +1308,11 @@ func _on_site_done(s: Site) -> void:
 		_open_mine(s.global_position)
 	if s.kind == "champ":
 		_new_field(s)
+	elif s.pad and not BUILDS[s.kind].has("trace"):
+		# la terre battue du chantier devient un sol tassé aux bords doux, fondu dans l'herbe
+		s.pad.visible = false
+		_soft_rect(s.footprint.grow(0.6))
+		_mask_tex.update(path_img)
 	if s.kind == "caserne":
 		var p := s.global_position
 		casernes.append({"nom": "Caserne %d" % (casernes.size() + 1), "rect": s.footprint.grow(0.5), "door": p + Vector3(0, 0, 6.5), "rally": p + Vector3(0, 0, 10.0), "queue": [], "t": 0.0, "label": null})

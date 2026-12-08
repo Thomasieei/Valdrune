@@ -13,6 +13,7 @@ var footprint := Rect2()
 var pieces: Array[MeshInstance3D] = []
 var shown := 0
 var props: Array[Node3D] = []
+var pad: MeshInstance3D
 var bar: Sprite3D
 var bar_img: Image
 var bar_tex: ImageTexture
@@ -51,6 +52,7 @@ func build_from(items: Array, world: Node, center: Vector3) -> void:
 	dirt.material_override = dm
 	dirt.position = Vector3(footprint.get_center().x - center.x, 0.015, footprint.get_center().y - center.z)
 	add_child(dirt)
+	pad = dirt
 	var stuff := [["res://assets/q/props/Crate_Wooden.gltf", Vector3(1, 0, 0)], ["res://assets/q/props/Barrel.gltf", Vector3(1, 0, 0.9)], ["res://assets/q/village/Prop_Wagon.gltf", Vector3(0, 0, 1)]]
 	for k in stuff.size():
 		var s := MeshInstance3D.new()
