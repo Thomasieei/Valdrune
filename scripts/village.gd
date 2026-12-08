@@ -569,6 +569,8 @@ func _make_icons() -> void:
 	for c in gold.get_children():
 		(c as MeshInstance3D).material_override = gm
 	hud.set_icon("or", hud.icon3d(gold, 0.6, -0.3))
+	_unit_icon("piquier")
+	_unit_icon("guerrier")
 	var hab := make_person("Male_Peasant", true)
 	hud.set_icon("pieces", hud.icon3d(hab, 0.3, -0.08, true, true))
 	_play(hab, "Idle_Loop")
@@ -1885,7 +1887,7 @@ func _unit_icon(kind: String) -> Texture2D:
 	if _uicons.has(kind):
 		return _uicons[kind]
 	var s := make_soldier(kind)
-	var t := hud.icon3d(s, 0.5, -0.1, true, false)
+	var t := hud.icon3d(s, 0.6, -0.08, true, true)
 	_play(s, "Idle_Loop")
 	_uicons[kind] = t
 	return t
