@@ -419,7 +419,7 @@ func _spear_mesh() -> Mesh:
 	return am
 
 const TEAM := Color(0.62, 0.74, 1.15)
-const GRIP := Transform3D(Basis.from_euler(Vector3(PI / 2, 0, 0)), Vector3(0, 0.09, 0.03))
+var GRIP := Transform3D(Basis.from_euler(Vector3(PI / 2, 0, 0)), Vector3(0, 0.09, 0.03))
 
 func make_soldier(kind: String) -> Node3D:
 	var male := rng.randf() < 0.75
