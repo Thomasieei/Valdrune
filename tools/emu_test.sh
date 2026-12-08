@@ -27,18 +27,16 @@ sleep 16; wait $REC; adb pull /sdcard/v1.mp4 emu/video_chantier.mp4
 cap 02_chantier_20s
 sleep 25; cap 03_chantier_45s
 # écran 2400x1080 / viewport 1600x720 → x1.5 ; médaillon Village centré en (504, 627)
-sleep 40; cap 05_chantier_90s
-for i in $(seq 1 80); do adb logcat -d | grep -q "AUTOTEST tournee arret" && break; sleep 5; done
-sleep 3; cap 06_tournee_1
+for i in $(seq 1 80); do adb logcat -d | grep -q "AUTOTEST armee en marche" && break; sleep 5; done
+sleep 10; cap 05_armee_marche
+for i in $(seq 1 80); do adb logcat -d | grep -q "AUTOTEST mort" && break; sleep 5; done
+sleep 2; cap 06_combat
 adb shell screenrecord --time-limit 15 /sdcard/v2.mp4 &
 REC=$!
-sleep 16; wait $REC; adb pull /sdcard/v2.mp4 emu/video_tournee.mp4
-cap 07_tournee_2
-sleep 20; cap 08_tournee_3
-for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST jour .* bilan" && break; sleep 5; done
-sleep 3; cap 09_bilan
-for i in $(seq 1 60); do adb logcat -d | grep -q "AUTOTEST nuit jour 2" && break; sleep 5; done
-sleep 6; cap 10_nuit
+sleep 16; wait $REC; adb pull /sdcard/v2.mp4 emu/video_combat.mp4
+cap 07_combat_2
+for i in $(seq 1 80); do adb logcat -d | grep -q "AUTOTEST camp detruit" && break; sleep 5; done
+sleep 3; cap 08_victoire
 adb pull $D/controle/. emu/controle/ || true
 adb logcat -d > emu/logcat_full.txt
 grep -E "PERF |AUTOTEST" emu/logcat_full.txt | tail -60 > emu/fps.txt

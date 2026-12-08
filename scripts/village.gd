@@ -29,7 +29,11 @@ func _ready() -> void:
 	_village()
 	hud.set_loading(0.35, "Pousse de la forêt…")
 	await get_tree().process_frame
+	var camp_rect := Rect2(CAMP.x - 9, CAMP.z - 9, 18, 18)
+	blocked.append(camp_rect)
 	_nature()
+	blocked.erase(camp_rect)
+	_camp_props()
 	hud.set_loading(0.6, "Réveil des villageois…")
 	await get_tree().process_frame
 	_anims()
@@ -450,10 +454,8 @@ func _soldiers() -> void:
 	# piquiers en rang
 	for r in 2:
 		for c in 5:
-			var s := make_soldier("piquier")
-			add_child(s)
-			s.position = Vector3(17.6 + c * 1.15, 0, -9.6 + r * 1.3)
-			_play(s, "Idle_Loop")
+			var u := _make_unit(0, "piquier", Vector3(17.6 + c * 1.15, 0, -9.6 + r * 1.3))
+			soldats.append({"node": u, "kind": "piquier", "nom": "Piquier", "unit": u})
 	# duels d'entraînement
 	var duels := [[Vector3(17.6, 0, -4.0), Vector3(19.0, 0, -4.0)], [Vector3(21.4, 0, -3.2), Vector3(22.8, 0, -3.2)]]
 	for d in duels:
@@ -680,7 +682,7 @@ func _anims() -> void:
 						continue
 					# pas de déplacement du bassin hors place (sauf hauteur)
 					a.track_set_path(t, NodePath("Skeleton3D:" + bone))
-				a.loop_mode = Animation.LOOP_LINEAR
+				a.loop_mode = Animation.LOOP_NONE if (n.begins_with("Death") or n.begins_with("Hit")) else Animation.LOOP_LINEAR
 				lib.add_animation(n, a)
 		inst.free()
 
@@ -831,14 +833,7 @@ func _people() -> void:
 		villagers.append(v)
 		_loger(v)
 	_soldiers()
-	# patrouille de rôdeurs dans la prairie au sud
-	var loop: Array = []
-	for k in 16:
-		var a := float(k) / 16.0 * TAU
-		loop.append(Vector3(cos(a) * 13.0, 0, 44.0 + sin(a) * 8.0))
-	for i in 8:
-		var p2 := _spawn("Male_Ranger" if i % 3 != 2 else "Female_Ranger", i % 3 != 2, loop[0], 0, "Walk_Loop")
-		walkers.append({"n": p2, "path": loop, "i": 0, "dir": 1, "loop": true, "off": Vector3((i % 2) * 1.3 - 0.65, 0, -(i / 2) * 1.5), "speed": 1.35, "anim": "Walk_Loop", "pause": 0.0})
+	_bandits()
 
 func _process(dt: float) -> void:
 	_tick_day(dt)
@@ -927,6 +922,8 @@ func _game_ready() -> void:
 	_icon_tex["chop"] = load("res://assets/ui/039_axe.png")
 	_icon_tex["log"] = load("res://assets/ui/030_Wood_Log_A.png")
 	_icon_tex["build"] = load("res://assets/ui/041_hammer.png")
+	_icon_tex["attack"] = load("res://assets/ui/013_sword_1handed.png")
+	_icon_tex["move"] = hud.icon3d(_node_of([[P % "Banner_1", Transform3D()], [P % "Banner_1_Cloth", Transform3D()]]), 0.5, -0.2)
 	var car := _node_of([[P % "FarmCrate_Apple", Transform3D()]])
 	_icon_tex["farm"] = hud.icon3d(car, 0.6, -0.5)
 	sel_ring = MeshInstance3D.new()
@@ -1102,6 +1099,8 @@ func _on_bar(slot: String) -> void:
 				items.append({"id": k, "label": b["label"], "cost": cost.strip_edges(), "icon": _build_icon(k), "ok": ok})
 			hud.show_build_menu(items)
 		"armee":
+			_select_army()
+			return
 			var np := 0
 			var ng := 0
 			for so in soldats:
@@ -1275,6 +1274,21 @@ func tap(sp: Vector2) -> void:
 	if ghost:
 		_move_ghost(Vector3(roundf(gp.x), 0, roundf(gp.z)))
 		return
+	# unité sous le doigt ?
+	var ub: Unit = _unit_at(sp, gp)
+	if ub != null and ub.team == 0:
+		_deselect()
+		_set_army([ub])
+		return
+	if not army_sel.is_empty():
+		if ub != null and ub.team == 1:
+			for u in army_sel:
+				if is_instance_valid(u) and not u.dead:
+					u.order_attack(ub)
+			_bubble(ub.global_position + Vector3(0, 3.0, 0), ["attack"])
+			return
+		_army_move(gp)
+		return
 	# villageois sous le doigt ?
 	var best: Villager = null
 	var bd := 60.0
@@ -1378,6 +1392,7 @@ func _badge_tex() -> Texture2D:
 	return _badge
 
 func select(v: Villager) -> void:
+	_set_army([])
 	if selected and is_instance_valid(selected):
 		selected.badge.visible = false
 	selected = v
@@ -1463,7 +1478,29 @@ func _autotest_run() -> void:
 		if it == 9 and int(res["bois"]) >= 100 and int(res["pierre"]) >= 60:
 			place_site("mine", Vector3(10, 0, 30))
 			print("AUTOTEST mine posee")
-		if not tour.is_empty() and intendant and day == 2:
+		if it == 11:
+			_select_army()
+			var tgt := nearest_enemy(army_sel[0], 999.0) if army_sel.size() > 0 else null
+			if tgt:
+				for u in army_sel:
+					u.order_attack(tgt)
+			print("AUTOTEST armee en marche %d soldats" % army_sel.size())
+		if it > 11 and not camp_cleared and army_sel.size() > 0:
+			var cc := Vector3.ZERO
+			var nn := 0
+			for u in army_sel:
+				if is_instance_valid(u) and not u.dead:
+					cc += u.global_position
+					nn += 1
+			if nn > 0:
+				rig.focus_on(cc / nn)
+				rig.target_dist = 22.0
+			var bl := 0
+			for o in units:
+				if o.team == 1 and not o.dead:
+					bl += 1
+			print("AUTOTEST bataille armee=%d bandits=%d" % [nn, bl])
+		if not tour.is_empty() and intendant and day == 2 and camp_cleared:
 			_deselect()
 			rig.focus_on(intendant.global_position)
 			rig.target_dist = 20.0
@@ -1985,19 +2022,12 @@ func _caserne_process(dt: float) -> void:
 			_spawn_soldier(c, cur)
 
 func _spawn_soldier(c: Dictionary, cur: Dictionary) -> void:
-	var s := make_soldier(String(cur["kind"]))
-	add_child(s)
-	s.global_position = c["door"]
+	var u := _make_unit(0, String(cur["kind"]), c["door"])
+	u.nom = String(cur["nom"])
 	var n := soldats.size()
 	var rally: Vector3 = c["rally"]
-	var dest := rally + Vector3((n % 5) * 1.2, 0, -(n / 5) * 1.4)
-	soldats.append({"node": s, "kind": cur["kind"], "nom": cur["nom"]})
-	_play(s, "Walk_Loop", 1.0, false)
-	var dv := dest - s.global_position
-	s.rotation.y = atan2(dv.x, dv.z)
-	var tw := create_tween()
-	tw.tween_property(s, "global_position", dest, maxf(dv.length() / 1.4, 0.5))
-	tw.tween_callback(_soldier_arrived.bind(s))
+	soldats.append({"node": u, "kind": cur["kind"], "nom": cur["nom"], "unit": u})
+	u.order_move(rally + Vector3((n % 5) * 1.2, 0, -(n / 5) * 1.4))
 	_float_text("%s est %s !" % [cur["nom"], "piquier" if cur["kind"] == "piquier" else "guerrier"], (c["door"] as Vector3) + Vector3(0, 3.0, 0), Color(0.75, 0.85, 1.0))
 	hud.toast("Nouveau %s : %s" % ["piquier" if cur["kind"] == "piquier" else "guerrier", cur["nom"]])
 	print("AUTOTEST soldat forme %s %s" % [cur["nom"], cur["kind"]])
@@ -2008,3 +2038,196 @@ func _spawn_soldier(c: Dictionary, cur: Dictionary) -> void:
 func _soldier_arrived(s: Node3D) -> void:
 	s.rotation.y = 0.0
 	_play(s, "Idle_Loop", 1.0, false)
+
+
+# ================================================================== ARMÉE ET BANDITS
+const CAMP := Vector3(44, 0, -38)
+const STATS := {
+	"piquier": {"hp": 110.0, "atk": 11.0, "reach": 1.9, "speed": 2.2},
+	"guerrier": {"hp": 130.0, "atk": 14.0, "reach": 1.5, "speed": 2.2},
+	"bandit": {"hp": 85.0, "atk": 9.0, "reach": 1.5, "speed": 2.0},
+}
+var units: Array[Unit] = []
+var army_sel: Array[Unit] = []
+var camp_cleared := false
+
+func _make_unit(team: int, kind: String, at: Vector3) -> Unit:
+	var m: Node3D
+	if team == 0:
+		m = make_soldier(kind)
+	else:
+		m = make_person("Male_Ranger", true)
+		_tint_outfit(m, Color(0.5, 0.22, 0.2), false, false)
+		var sk: Skeleton3D = m.find_children("*", "Skeleton3D", true, false)[0]
+		_grip(sk, "hand_r", mesh(P % "Axe_Bronze"), Transform3D(Basis.from_euler(Vector3(PI / 2, 0, PI / 2)), Vector3(0, 0.1, 0.02)))
+	var u := Unit.new()
+	add_child(u)
+	u.setup(self, m, team, kind, STATS[kind])
+	u.global_position = at
+	u.home_pos = at
+	units.append(u)
+	return u
+
+func _camp_props() -> void:
+	var items := [["Banner_2", Vector3(0, 0, -3), 0.0], ["Banner_2_Cloth", Vector3(0, 0, -3), 0.0], ["Barrel", Vector3(2.5, 0, -1.5), 0.3], ["Barrel", Vector3(3.1, 0, -0.9), 1.0],
+		["Crate_Wooden", Vector3(-2.8, 0, -1.2), 0.5], ["Crate_Wooden", Vector3(-3.2, 0, 0.4), 1.2], ["Torch_Metal", Vector3(1.6, 0, 2.2), 0.0], ["Torch_Metal", Vector3(-1.8, 0, 2.4), 0.0], ["Chest_Wood", Vector3(0.4, 0, -1.6), 0.0]]
+	for it in items:
+		var m := mesh(P % String(it[0]))
+		if m == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.position = CAMP + (it[1] as Vector3)
+		mi.rotation.y = float(it[2])
+		add_child(mi)
+	# feu de camp : bûches et flammes
+	for k in 4:
+		var lg := MeshInstance3D.new()
+		lg.mesh = _trunk_log()
+		lg.scale = Vector3(0.45, 0.7, 0.45)
+		lg.rotation = Vector3(PI / 2, k * PI / 4, 0)
+		lg.position = CAMP + Vector3(0, 0.12, 0.6)
+		add_child(lg)
+	var fire := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0; cone.bottom_radius = 0.35; cone.height = 0.8
+	fire.mesh = cone
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_color = Color(1.0, 0.55, 0.15)
+	fm.emission_enabled = true
+	fm.emission = Color(1.0, 0.45, 0.1)
+	fire.material_override = fm
+	fire.position = CAMP + Vector3(0, 0.45, 0.6)
+	add_child(fire)
+	var fl := OmniLight3D.new()
+	fl.light_color = Color(1.0, 0.6, 0.25)
+	fl.omni_range = 7.0
+	fl.light_energy = 1.4
+	fl.position = CAMP + Vector3(0, 1.2, 0.6)
+	add_child(fl)
+
+func _bandits() -> void:
+	for k in 7:
+		var a := float(k) / 7.0 * TAU
+		var u := _make_unit(1, "bandit", CAMP + Vector3(cos(a) * 3.2, 0, sin(a) * 3.2 + 0.6))
+		u.nom = "Bandit"
+		u.rotation.y = a + PI
+
+func nearest_enemy(u: Unit, r: float) -> Unit:
+	var best: Unit = null
+	var bd := r
+	for o in units:
+		if o.dead or o.team == u.team:
+			continue
+		var d := o.global_position.distance_to(u.global_position)
+		if d < bd:
+			bd = d
+			best = o
+	return best
+
+func separation(u: Unit) -> Vector3:
+	var f := Vector3.ZERO
+	for o in units:
+		if o == u or o.dead:
+			continue
+		var d := u.global_position - o.global_position
+		d.y = 0
+		var l := d.length()
+		if l < 0.85 and l > 0.001:
+			f += d / l * (0.85 - l) * 4.0
+	return f
+
+func float_damage(u: Unit, n: int) -> void:
+	_float_text("-%d" % n, u.global_position + Vector3(randf_range(-0.3, 0.3), 2.5, 0), Color(1.0, 0.35, 0.3) if u.team == 0 else Color(1.0, 0.9, 0.4))
+
+func unit_died(u: Unit) -> void:
+	army_sel.erase(u)
+	for so in soldats:
+		if so.get("unit") == u:
+			soldats.erase(so)
+			break
+	if u.team == 0:
+		hud.toast("Un de nos soldats est tombé…")
+	print("AUTOTEST mort %s equipe=%d" % [u.kind, u.team])
+	if not camp_cleared and u.team == 1:
+		var left := 0
+		for o in units:
+			if o.team == 1 and not o.dead:
+				left += 1
+		if left == 0:
+			camp_cleared = true
+			_gain(150)
+			res["nourriture"] = int(res["nourriture"]) + 60
+			hud.set_res("or", int(res["or"]))
+			hud.set_res("nourriture", int(res["nourriture"]))
+			_float_text("Camp détruit ! +150 or  +60 nourriture", CAMP + Vector3(0, 4.5, 0), Color(1.0, 0.85, 0.3))
+			hud.toast("Victoire ! Le camp de bandits est détruit : +150 or, +60 nourriture")
+			print("AUTOTEST camp detruit")
+
+func _unit_at(sp: Vector2, gp: Vector3) -> Unit:
+	var best: Unit = null
+	var bd := 55.0
+	for u in units:
+		if u.dead:
+			continue
+		var c := u.global_position + Vector3(0, 0.9, 0)
+		if rig.cam.is_position_behind(c):
+			continue
+		var d := rig.cam.unproject_position(c).distance_to(sp)
+		if d < bd:
+			bd = d
+			best = u
+	return best
+
+func _set_army(list: Array) -> void:
+	for u in army_sel:
+		if is_instance_valid(u):
+			u.set_selected(false)
+	army_sel.clear()
+	for u in list:
+		army_sel.append(u)
+		u.set_selected(true)
+	if army_sel.is_empty():
+		hud.hide_card()
+		return
+	var np := 0
+	var ng := 0
+	for u in army_sel:
+		if u.kind == "piquier": np += 1
+		else: ng += 1
+	hud.show_card("Armée", "%d soldat%s sélectionné%s\nPiquiers : %d · Guerriers : %d\nSolde : 10 or/jour chacun\nTouche le sol : déplacer\nTouche un ennemi : attaquer" % [army_sel.size(), "s" if army_sel.size() > 1 else "", "s" if army_sel.size() > 1 else "", np, ng])
+
+func _select_army() -> void:
+	_deselect()
+	var list := []
+	var c := Vector3.ZERO
+	for u in units:
+		if u.team == 0 and not u.dead:
+			list.append(u)
+			c += u.global_position
+	if list.is_empty():
+		hud.toast("Aucun soldat : recrute à la caserne")
+		return
+	_set_army(list)
+	rig.focus_on(c / list.size())
+
+func _army_move(gp: Vector3) -> void:
+	var n := army_sel.size()
+	if n == 0:
+		return
+	var cen := Vector3.ZERO
+	for u in army_sel:
+		cen += u.global_position
+	cen /= n
+	var fwd := gp - cen
+	fwd.y = 0
+	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
+	var side := Vector3(-fwd.z, 0, fwd.x)
+	var cols := int(ceil(sqrt(float(n))))
+	for k in n:
+		var r := k / cols
+		var c := k % cols
+		var off := side * (c - (cols - 1) * 0.5) * 1.3 - fwd * r * 1.4
+		army_sel[k].order_move(gp + off)
+	_bubble(gp + Vector3(0, 1.8, 0), ["move"])
