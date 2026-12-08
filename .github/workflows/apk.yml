@@ -44,5 +44,5 @@ jobs:
           name: Royaumes v0.1.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: false
-          body: Phase 1 — carte hexagonale, 4 royaumes, test de charge des armées. Télécharge Royaumes.apk.
+          body: Scène test style Quaternius (village, nature, villageois). Télécharge Royaumes.apk.
           files: out/Royaumes.apk

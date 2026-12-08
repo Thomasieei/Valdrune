@@ -1,9 +1,11 @@
 class_name CamRig extends Node3D
 ## Caméra RTS tactile : glisser 1 doigt = déplacer (avec inertie), pincer 2 doigts = zoom.
 
-const MIN_D := 6.0
-const MAX_D := 55.0
-const BOUND := 34.0
+var MIN_D := 6.0
+var MAX_D := 55.0
+var BOUND := 34.0
+var NEAR_D := 16.0
+var FAR_D := 52.0
 
 var cam: Camera3D
 var sun: DirectionalLight3D = null
@@ -32,7 +34,7 @@ func focus_on(p: Vector3) -> void:
 	_apply()
 
 func overview() -> void:
-	target_dist = 16.0 if target_dist > 34.0 else 52.0
+	target_dist = NEAR_D if target_dist > (NEAR_D + FAR_D) * 0.5 else FAR_D
 
 func _clamp() -> void:
 	var f2 := Vector2(focus.x, focus.z)
@@ -116,4 +118,4 @@ func _process(dt: float) -> void:
 	dist = lerpf(dist, target_dist, 1.0 - exp(-8.0 * dt))
 	_apply()
 	if sun != null:
-		sun.directional_shadow_max_distance = clampf(dist * 1.8, 25.0, 90.0)
+		sun.directional_shadow_max_distance = clampf(dist * 1.8, 25.0, 140.0)
