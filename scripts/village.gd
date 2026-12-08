@@ -470,7 +470,7 @@ func _soldiers() -> void:
 func _node_of(items: Array) -> Node3D:
 	var root := Node3D.new()
 	for it in items:
-		var m := mesh(String(it[0]))
+		var m: Mesh = it[0] if it[0] is Mesh else mesh(String(it[0]))
 		if m == null:
 			continue
 		var mi := MeshInstance3D.new()
@@ -478,6 +478,37 @@ func _node_of(items: Array) -> Node3D:
 		mi.transform = it[1]
 		root.add_child(mi)
 	return root
+
+func _trunk_log() -> Mesh:
+	## Tronçon de 1 m pris à la base du tronc de CommonTree_1 (écorce uniquement), couché sur l'axe X.
+	if _mesh.has("log"):
+		return _mesh["log"]
+	var src := mesh(N % "CommonTree_1")
+	var out := ArrayMesh.new()
+	if src:
+		for si in src.get_surface_count():
+			var mat := src.surface_get_material(si)
+			if mat == null or not String(mat.resource_name).to_lower().contains("bark"):
+				continue
+			var a: Array = src.surface_get_arrays(si)
+			var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			var ni := PackedInt32Array()
+			for t in range(0, idx.size(), 3):
+				if vs[idx[t]].y < 1.0 and vs[idx[t + 1]].y < 1.0 and vs[idx[t + 2]].y < 1.0 and vs[idx[t]].y > 0.05:
+					ni.append(idx[t]); ni.append(idx[t + 1]); ni.append(idx[t + 2])
+			if ni.size() < 3:
+				continue
+			for k in vs.size():
+				vs[k] = vs[k] - Vector3(0, 0.5, 0)
+			a[Mesh.ARRAY_VERTEX] = vs
+			a[Mesh.ARRAY_INDEX] = ni
+			for ck in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+				a[ck] = null
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			out.surface_set_material(out.get_surface_count() - 1, mat)
+	_mesh["log"] = out
+	return out
 
 func _make_icons() -> void:
 	# Village : une vraie maison du jeu en miniature
@@ -502,18 +533,18 @@ func _make_icons() -> void:
 	hud.set_icon("carte", hud.icon3d(_node_of([[P % "Scroll_1", Transform3D()], [P % "Scroll_2", Transform3D(Basis(Vector3.UP, 0.9), Vector3(0.12, 0, 0.12))]]), 0.5, -0.55))
 	hud.set_icon("vue", hud.icon3d(_node_of([[N % "Pine_1", Transform3D(Basis(), Vector3(-2.2, 0, 0))], [N % "CommonTree_2", Transform3D(Basis(), Vector3(1.8, 0, -1))], [N % "Rock_Medium_2", Transform3D(Basis(), Vector3(0.5, 0, 2.2))]]), 0.5, -0.5))
 	# ressources
-	# bûches : la poutre de faîtage raccourcie (10,7 m -> 1,6 m) empilée en pyramide, hache posée dessus
-	var lb := Basis().scaled(Vector3(1.0, 1.0, 0.15))
-	var y0 := -3.85
+	# bûches : tronçons d'écorce découpés dans le tronc d'un vrai arbre, empilés en pyramide
+	var lg := _trunk_log()
+	var lx := Basis(Vector3.FORWARD, PI / 2)
+	var th := maxf(lg.get_aabb().size.z, 0.1) if lg.get_surface_count() > 0 else 0.5
 	hud.set_icon("bois", hud.icon3d(_node_of([
-		[V % "Roof_Log", Transform3D(lb, Vector3(-0.58, y0, 0))],
-		[V % "Roof_Log", Transform3D(lb, Vector3(0.58, y0, 0))],
-		[V % "Roof_Log", Transform3D(lb, Vector3(0.0, y0 + 1.0, 0))],
-		[P % "Axe_Bronze", Transform3D(Basis.from_euler(Vector3(0.0, 0.3, PI / 2 - 0.25)).scaled(Vector3.ONE * 1.6), Vector3(0.9, 1.0, 0.5))]]), 0.75, -0.3))
+		[lg, Transform3D(lx, Vector3(0, 0, -th * 0.52))],
+		[lg, Transform3D(lx, Vector3(0, 0, th * 0.52))],
+		[lg, Transform3D(lx, Vector3(0.08, th * 0.88, 0))]]), 1.2, -0.32))
 	hud.set_icon("nourriture", hud.icon3d(_node_of([[P % "Barrel_Apples", Transform3D()]]), 0.6, -0.5))
 	var rk := mesh(N % "Rock_Medium_1")
 	var rs := 0.45 / maxf(rk.get_aabb().size.y, 0.01) if rk else 1.0
-	hud.set_icon("pierre", hud.icon3d(_node_of([[N % "Rock_Medium_1", Transform3D(Basis().scaled(Vector3.ONE * rs), Vector3.ZERO)], [P % "Pickaxe_Bronze", Transform3D(Basis.from_euler(Vector3(0, 0.4, -0.9)), Vector3(0.25, 0.35, 0.15))]]), 0.6, -0.3))
+	hud.set_icon("pierre", hud.icon3d(_node_of([[N % "Rock_Medium_1", Transform3D(Basis().scaled(Vector3.ONE * rs), Vector3.ZERO)], [P % "Pickaxe_Bronze", Transform3D(Basis.from_euler(Vector3(0, 0.4, -0.7)).scaled(Vector3.ONE * 0.42), Vector3(0.32, 0.22, 0.25))]]), 0.6, -0.3))
 	var gold := _node_of([[P % "Coin_Pile_2", Transform3D()]])
 	var gm := StandardMaterial3D.new()
 	gm.albedo_color = Color(1.0, 0.78, 0.25)
