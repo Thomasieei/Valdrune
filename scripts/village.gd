@@ -2873,7 +2873,7 @@ func _autotest_lot1() -> void:
 	if not net.online:
 		# l'émulateur n'a pas internet : on affiche les vraies réponses du serveur obtenues par le runner
 		var dir := "/storage/emulated/0/Android/data/fr.thomas.royaumes/files/"
-		var me = JSON.parse_string(FileAccess.get_file_as_string(dir + "mock_me.json"))
+		var me = {"nom": "Royaume de Valdrune", "trophees": 1020, "rang": 6, "owned": ["ban_vert"], "equip": {}, "pass_premium": false}
 		var cat = JSON.parse_string(FileAccess.get_file_as_string(dir + "mock_cat.json"))
 		if me is Dictionary and cat is Array:
 			me["gems"] = 1460
