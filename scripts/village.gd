@@ -2810,7 +2810,7 @@ func _autotest_lot1() -> void:
 	await get_tree().create_timer(2.0, true, false, true).timeout
 	_on_bar("village")
 	print("AUTOTEST vue menu")
-	await get_tree().create_timer(40.0, true, false, true).timeout
+	await get_tree().create_timer(4.0, true, false, true).timeout
 	hud.close_build_menu()
 	var plan := [["archerie", Vector3(-22, 0, 30)], ["ecurie", Vector3(-36, 0, 32)], ["scierie", Vector3(-24, 0, 46)], ["taverne", Vector3(10, 0, 30)],
 		["marche", Vector3(10, 0, 46)], ["arene", Vector3(-6, 0, 58)], ["champ", Vector3(26, 0, 46)], ["champ", Vector3(36, 0, 46)]]
@@ -2838,7 +2838,7 @@ func _autotest_lot1() -> void:
 	rig.focus_on(Vector3(-22, 0, 32))
 	rig.target_dist = 30.0; rig.dist = 30.0
 	print("AUTOTEST vue chantiers")
-	await get_tree().create_timer(40.0, true, false, true).timeout
+	await get_tree().create_timer(4.0, true, false, true).timeout
 	for s in sites:
 		if not s.done:
 			s.add_work(9999.0)
@@ -2849,7 +2849,7 @@ func _autotest_lot1() -> void:
 		_field_visual(f)
 	fields[fields.size() - 1]["stage"] = 2
 	_field_visual(fields[fields.size() - 1])
-	var views := [["marche", 20.0]]
+	var views := []
 	for v in views:
 		for m in made:
 			if m[0] == v[0]:

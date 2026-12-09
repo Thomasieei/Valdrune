@@ -24,6 +24,7 @@ func _http(method: int, path: String, body: Variant = null, auth := true) -> Var
 	var err := rq.request(URL + path, h, method, "" if body == null else JSON.stringify(body))
 	if err != OK:
 		rq.queue_free()
+		print("AUTOTEST net requete refusee %d %s" % [err, path])
 		return {"error": "Pas de connexion"}
 	var r: Array = await rq.request_completed
 	rq.queue_free()
@@ -31,6 +32,7 @@ func _http(method: int, path: String, body: Variant = null, auth := true) -> Var
 	var txt: String = (r[3] as PackedByteArray).get_string_from_utf8()
 	var data = JSON.parse_string(txt) if txt != "" else null
 	if code < 200 or code >= 300:
+		print("AUTOTEST net %s result=%d code=%d %s" % [path, int(r[0]), code, txt.left(160)])
 		var msg := "Serveur indisponible"
 		if data is Dictionary:
 			msg = String(data.get("error", data.get("message", data.get("msg", msg))))
