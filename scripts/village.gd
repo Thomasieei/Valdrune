@@ -2228,6 +2228,7 @@ func float_damage(u: Unit, n: int) -> void:
 	_float_text("-%d" % n, u.global_position + Vector3(randf_range(-0.3, 0.3), 2.5, 0), Color(1.0, 0.35, 0.3) if u.team == 0 else Color(1.0, 0.9, 0.4))
 
 func unit_died(u: Unit) -> void:
+	units.erase(u)
 	army_sel.erase(u)
 	for so in soldats:
 		if so.get("unit") == u:
