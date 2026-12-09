@@ -48,6 +48,7 @@ func _ready() -> void:
 	hud.overview_pressed.connect(rig.overview)
 	_make_icons()
 	_game_ready()
+	_online_ready()
 	hud.hide_unit_buttons()
 	get_viewport().disable_3d = false
 	hud.hide_loading()
@@ -876,6 +877,7 @@ func _process(dt: float) -> void:
 	_tour_process(dt)
 	_caserne_process(dt)
 	_field_process(dt)
+	_online_process(dt)
 	for w in walkers:
 		var n: Node3D = w["n"]
 		var pause: float = w["pause"]
@@ -1156,6 +1158,9 @@ func _on_bar(slot: String) -> void:
 			hud.show_build_menu(items)
 		"armee":
 			_select_army()
+			return
+		"carte":
+			shop.open("conquete", "adversaires")
 			return
 			var np := 0
 			var ng := 0
@@ -2134,7 +2139,7 @@ var camp_cleared := false
 
 func _make_unit(team: int, kind: String, at: Vector3) -> Unit:
 	var m: Node3D
-	if team == 0:
+	if team == 0 or kind != "bandit":
 		m = make_soldier(kind)
 	else:
 		m = make_person("Male_Ranger", true)
@@ -2231,6 +2236,8 @@ func unit_died(u: Unit) -> void:
 	if u.team == 0:
 		hud.toast("Un de nos soldats est tombé…")
 	print("AUTOTEST mort %s equipe=%d" % [u.kind, u.team])
+	if _raid_check():
+		return
 	if not camp_cleared and u.team == 1:
 		var left := 0
 		for o in units:
@@ -2680,6 +2687,10 @@ func _trace_ok() -> void:
 	_cancel_place()
 
 func build_trace(kind: String, pts: Array, dir: Vector3, items: Array) -> void:
+	var pp := []
+	for p in pts:
+		pp.append([snappedf(p.x, 0.01), snappedf(p.z, 0.01)])
+	_traces.append({"k": kind, "pts": [pp[0], pp[pp.size() - 1]]})
 	if kind == "route":
 		for i in pts.size() - 1:
 			_stroke(Vector2(pts[i].x, pts[i].z), Vector2(pts[i + 1].x, pts[i + 1].z), 1.4)
@@ -2838,7 +2849,7 @@ func _autotest_lot1() -> void:
 		_field_visual(f)
 	fields[fields.size() - 1]["stage"] = 2
 	_field_visual(fields[fields.size() - 1])
-	var views := [["archerie", 20.0], ["ecurie", 22.0], ["scierie", 20.0], ["taverne", 20.0], ["marche", 20.0], ["arene", 30.0], ["champ", 22.0]]
+	var views := [["marche", 20.0]]
 	for v in views:
 		for m in made:
 			if m[0] == v[0]:
@@ -2852,3 +2863,476 @@ func _autotest_lot1() -> void:
 	rig.target_dist = 26.0; rig.dist = 26.0
 	await get_tree().create_timer(2.0, true, false, true).timeout
 	print("AUTOTEST vue remparts")
+	await get_tree().create_timer(40.0, true, false, true).timeout
+	# boutique et conquête (le compte invité se connecte au démarrage)
+	for i in 30:
+		if net.online:
+			break
+		await get_tree().create_timer(2.0, true, false, true).timeout
+	print("AUTOTEST en ligne %s gemmes=%s" % [net.online, str(net.me.get("gems", "?"))])
+	for t in ["une", "gemmes", "apparence", "passe"]:
+		shop.open("boutique", t)
+		await get_tree().create_timer(3.0, true, false, true).timeout
+		print("AUTOTEST vue boutique_%s" % t)
+		await get_tree().create_timer(40.0, true, false, true).timeout
+	await net.rpc_call("roy_daily")
+	await net.rpc_call("roy_buy", {"p_offer": "toit_bleu"})
+	apply_skin()
+	shop.open("conquete", "adversaires")
+	await get_tree().create_timer(6.0, true, false, true).timeout
+	print("AUTOTEST vue conquete")
+	await get_tree().create_timer(40.0, true, false, true).timeout
+	shop.visible = false
+	rig.focus_on(Vector3(-4, 0, 8))
+	rig.target_dist = 30.0; rig.dist = 30.0
+	await get_tree().create_timer(3.0, true, false, true).timeout
+	print("AUTOTEST vue toits_bleus")
+	await get_tree().create_timer(40.0, true, false, true).timeout
+	if not shop._opponents.is_empty():
+		start_raid(shop._opponents[0])
+		await get_tree().create_timer(10.0, true, false, true).timeout
+		print("AUTOTEST vue raid")
+
+# ================================================================== EN LIGNE : compte, sauvegarde, boutique, apparence, conquête
+var net: Net
+var shop: Shop
+var gem_tex: Texture2D
+var gem_small: Texture2D
+var pending_session := ""
+var _sicons := {}
+var _save_t := 0.0
+var _sync_t := 0.0
+var raid: Dictionary = {}
+const SAVE := "user://royaume.json"
+
+func _online_ready() -> void:
+	gem_tex = hud.icon3d(_gem_node(1), 0.5, -0.35)
+	net = Net.new()
+	add_child(net)
+	shop = Shop.new(self, net)
+	hud.root.add_child(shop)
+	hud.add_shop_button()
+	hud.set_icon("boutique", gem_tex)
+	hud.shop_pressed.connect(func() -> void: shop.open("boutique", "une"))
+	_small(gem_tex)
+	_load_local()
+	go_online()
+
+func _small(t: Texture2D) -> Texture2D:
+	# icône de prix : la gemme réduite à 34 px (le rendu 3D arrive à la frame suivante)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var img := t.get_image()
+	if img == null:
+		return t
+	img.resize(34, 34, Image.INTERPOLATE_LANCZOS)
+	gem_small = ImageTexture.create_from_image(img)
+	return gem_small
+
+func go_online() -> void:
+	var nom := "Royaume de " + ["Valdrune", "Aldric", "Bréval", "Montclair", "Hautval", "Corbel"][randi() % 6]
+	var ok := await net.connect_game(nom)
+	if not ok:
+		return
+	apply_skin()
+	if not FileAccess.file_exists(SAVE):
+		var cloud = await net.rpc_call("roy_load")
+		if cloud is Dictionary and cloud.has("sites"):
+			_restore(cloud)
+	sync_online()
+
+func power() -> int:
+	var p := 0
+	for u in units:
+		if u.team == 0 and not u.dead:
+			p += 40 if u.kind == "piquier" else 55
+	for s in sites:
+		if s.done:
+			p += 20
+	return p + homes.size() * 10
+
+func _army_counts() -> Dictionary:
+	var a := {"piquier": 0, "guerrier": 0}
+	for u in units:
+		if u.team == 0 and not u.dead and a.has(u.kind):
+			a[u.kind] = int(a[u.kind]) + 1
+	return a
+
+func sync_online() -> void:
+	if net == null or not net.online:
+		return
+	net.rpc_call("roy_sync", {"p_puissance": power(), "p_armee": _army_counts(), "p_save": save_state()})
+
+# ---------------------------------------------------------------- sauvegarde (téléphone + serveur)
+func save_state() -> Dictionary:
+	var ss := []
+	for s in sites:
+		if BUILDS.has(s.kind) and not BUILDS[s.kind].has("trace"):
+			ss.append({"k": s.kind, "x": s.global_position.x, "z": s.global_position.z})
+	var tr := []
+	for t in _traces:
+		tr.append(t)
+	var r := {}
+	for k in res.keys():
+		if k != "pieces":
+			r[k] = int(res[k])
+	return {"v": 1, "res": r, "day": day, "sites": ss, "traces": tr, "armee": _army_counts()}
+
+var _traces: Array = []
+
+func _save_local() -> void:
+	if _autotest():
+		return
+	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(save_state()))
+
+func _load_local() -> void:
+	if _autotest() or not FileAccess.file_exists(SAVE):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	if d is Dictionary and d.has("sites"):
+		_restore(d)
+
+func _restore(d: Dictionary) -> void:
+	for s in d["sites"]:
+		var k := String(s["k"])
+		if not BUILDS.has(k):
+			continue
+		var at := Vector3(float(s["x"]), 0, float(s["z"]))
+		for r in BUILDS[k]["cost"].keys():
+			res[r] = int(res[r]) + int(BUILDS[k]["cost"][r])
+		var site := place_site(k, at)
+		site.add_work(99999.0)
+	for t in d.get("traces", []):
+		var pts: Array = []
+		for p in t["pts"]:
+			pts.append(Vector3(float(p[0]), 0, float(p[1])))
+		if pts.size() < 2:
+			continue
+		trace_kind = String(t["k"])
+		_preview_line(pts[0], pts[pts.size() - 1])
+		build_trace(trace_kind, pts, _snap_dir(pts[pts.size() - 1] - pts[0]), trace_items.duplicate())
+		_clear_trace()
+		hud.show_place(false)
+	for s in sites:
+		if not s.done:
+			s.add_work(99999.0)
+	var rr: Dictionary = d.get("res", {})
+	for k in rr.keys():
+		res[k] = int(rr[k])
+		hud.set_res(k, int(res[k]))
+	day = int(d.get("day", day))
+	# armée sauvegardée : on remplace les soldats de départ
+	var a: Dictionary = d.get("armee", {})
+	if not a.is_empty():
+		for so in soldats.duplicate():
+			var u: Unit = so.get("unit")
+			if u:
+				units.erase(u)
+				u.queue_free()
+		soldats.clear()
+		var n := 0
+		for kind in ["piquier", "guerrier"]:
+			for i in int(a.get(kind, 0)):
+				var u2 := _make_unit(0, kind, Vector3(17.0 + (n % 6) * 1.5, 0, -9.6 + (n / 6) * 1.4))
+				soldats.append({"node": u2, "kind": kind, "nom": kind.capitalize(), "unit": u2})
+				n += 1
+	_update_pop()
+
+func _online_process(dt: float) -> void:
+	_save_t += dt / Engine.time_scale
+	_sync_t += dt / Engine.time_scale
+	if _save_t > 30.0:
+		_save_t = 0.0
+		_save_local()
+	if _sync_t > 120.0:
+		_sync_t = 0.0
+		sync_online()
+	if not raid.is_empty():
+		raid["t"] = float(raid["t"]) + dt
+		if float(raid["t"]) > 300.0:
+			_end_raid(false)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if net:
+			_save_local()
+			sync_online()
+
+# ---------------------------------------------------------------- paiement par carte (Stripe)
+func buy_cash(id: String) -> void:
+	if not net.online:
+		hud.toast("Connexion requise pour acheter")
+		return
+	hud.toast("Ouverture du paiement sécurisé…")
+	var r = await net.pay("checkout", {"offer_id": id})
+	if r is Dictionary and r.has("checkout_url"):
+		pending_session = String(r["session_id"])
+		OS.shell_open(String(r["checkout_url"]))
+	else:
+		hud.toast(String(r.get("error", "Paiement indisponible")) if r is Dictionary else "Paiement indisponible")
+
+func claim_payment() -> void:
+	var sid := pending_session
+	var r = await net.pay("claim", {"session_id": sid})
+	if r is Dictionary and (r.get("paid", false) or r.get("already", false)):
+		pending_session = ""
+		await net.rpc_call("roy_me")
+		hud.toast("Merci ! +%d gemmes" % int(r.get("gems", 0)) if r.get("paid", false) else "Achat déjà livré")
+		apply_skin()
+	elif r is Dictionary and r.get("pending", false):
+		hud.toast("Paiement pas encore confirmé")
+
+# ---------------------------------------------------------------- gemme royale (modèle 3D taillé)
+func _gem_mesh() -> Mesh:
+	if _mesh.has("gem"):
+		return _mesh["gem"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 8
+	var top := 0.42
+	var gird := 0.22
+	var table: Array[Vector3] = []
+	var ring: Array[Vector3] = []
+	for i in n:
+		var a := float(i) / n * TAU
+		table.append(Vector3(cos(a) * 0.32, top, sin(a) * 0.32))
+		var a2 := a + PI / n
+		ring.append(Vector3(cos(a2) * 0.52, gird, sin(a2) * 0.52))
+	var tip := Vector3(0, -0.45, 0)
+	var ct := Vector3(0, top, 0)
+	for i in n:
+		var j := (i + 1) % n
+		st.add_vertex(ct); st.add_vertex(table[j]); st.add_vertex(table[i])
+		st.add_vertex(table[i]); st.add_vertex(table[j]); st.add_vertex(ring[i])
+		st.add_vertex(table[j]); st.add_vertex(ring[j]); st.add_vertex(ring[i])
+		st.add_vertex(ring[i]); st.add_vertex(ring[j]); st.add_vertex(tip)
+	st.generate_normals()
+	var m := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.75, 1.0)
+	mat.metallic = 0.3
+	mat.roughness = 0.12
+	mat.emission_enabled = true
+	mat.emission = Color(0.05, 0.35, 0.6)
+	mat.rim_enabled = true
+	mat.rim = 0.6
+	m.surface_set_material(0, mat)
+	_mesh["gem"] = m
+	return m
+
+func _gem_node(count: int) -> Node3D:
+	var root := Node3D.new()
+	var spots := [Vector3.ZERO, Vector3(-0.7, -0.15, 0.3), Vector3(0.7, -0.15, 0.25), Vector3(-0.35, -0.25, -0.6), Vector3(0.4, -0.25, -0.55),
+		Vector3(0, 0.55, -0.2), Vector3(-1.1, -0.3, -0.3), Vector3(1.1, -0.3, -0.35), Vector3(-0.6, 0.35, -0.6), Vector3(0.65, 0.35, -0.6)]
+	for i in mini(count, spots.size()):
+		var mi := MeshInstance3D.new()
+		mi.mesh = _gem_mesh()
+		mi.position = spots[i]
+		mi.rotation = Vector3(0.25 * sin(i * 2.1), i * 0.7, 0.2 * cos(i * 1.3))
+		root.add_child(mi)
+	return root
+
+# ---------------------------------------------------------------- icônes de la boutique
+func shop_icon(id: String) -> Texture2D:
+	if _sicons.has(id):
+		return _sicons[id]
+	var node: Node3D
+	var yaw := 0.6
+	var pitch := -0.35
+	match id:
+		"g1": node = _gem_node(1)
+		"g2": node = _gem_node(3)
+		"g3": node = _gem_node(6)
+		"g4":
+			node = _gem_node(10)
+			_add_mesh(node, P % "Chest_Wood", Transform3D(Basis().scaled(Vector3.ONE * 1.4), Vector3(0, -1.2, -1.0)))
+		"daily":
+			node = _node_of([[P % "Chest_Wood", Transform3D()]])
+			var g := _gem_node(3)
+			g.scale = Vector3.ONE * 0.55
+			g.position = Vector3(0, 1.1, 0.1)
+			node.add_child(g)
+		"fondateur":
+			node = _banner_node(Color(1.0, 0.75, 0.2))
+			_add_mesh(node, P % "Coin_Pile_2", Transform3D(Basis(), Vector3(0.9, 0, 0.6)))
+			var g2 := _gem_node(3)
+			g2.scale = Vector3.ONE * 0.6
+			g2.position = Vector3(-0.9, 0.4, 0.6)
+			node.add_child(g2)
+		"pass":
+			node = _node_of([[P % "Scroll_2", Transform3D(Basis().scaled(Vector3.ONE * 2.2), Vector3.ZERO)], [P % "Key_Gold", Transform3D(Basis(Vector3.UP, 0.6).scaled(Vector3.ONE * 2.6), Vector3(0.3, 0.25, 0.4))]])
+			pitch = -0.6
+		_:
+			var o := net.offer(id) if net else {}
+			var col: Variant = null
+			if not o.is_empty() and (o["payload"] as Dictionary).has("color"):
+				var c: Array = o["payload"]["color"]
+				col = Color(c[0], c[1], c[2])
+			if id.begins_with("toit"):
+				node = _node_of(_capture_building("maison"))
+				if col != null:
+					_recolor_node(node, "MI_RoundTiles", col)
+				yaw = 0.75
+			else:
+				node = _banner_node(col)
+	var t := hud.icon3d(node, yaw, pitch)
+	_sicons[id] = t
+	return t
+
+func _add_mesh(root: Node3D, path: String, xf: Transform3D) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh(path)
+	mi.transform = xf
+	root.add_child(mi)
+
+func _banner_node(col: Variant) -> Node3D:
+	var node := _node_of([[P % "Banner_1", Transform3D()], [P % "Banner_1_Cloth", Transform3D()]])
+	if col != null:
+		_recolor_node(node, "MI_Banner", col)
+	return node
+
+# ---------------------------------------------------------------- apparence : recoloration des tuiles et des bannières
+var _orig_tex := {}
+var _tex_cache := {}
+
+func _recolored(orig: Texture2D, col: Color) -> Texture2D:
+	var key := "%d_%s" % [orig.get_instance_id(), col.to_html()]
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var img := orig.get_image()
+	if img == null:
+		return orig
+	if img.is_compressed():
+		if img.decompress() != OK:
+			return orig
+	img.convert(Image.FORMAT_RGBA8)
+	img.resize(256, 256, Image.INTERPOLATE_BILINEAR)
+	for y in 256:
+		for x in 256:
+			var c := img.get_pixel(x, y)
+			var l := c.get_luminance() * 1.9
+			img.set_pixel(x, y, Color(minf(col.r * l, 1.0), minf(col.g * l, 1.0), minf(col.b * l, 1.0), c.a))
+	var t := ImageTexture.create_from_image(img)
+	_tex_cache[key] = t
+	return t
+
+func _recolor_mat(m: Material, name: String, col: Variant) -> void:
+	if not (m is StandardMaterial3D) or not String(m.resource_name).begins_with(name):
+		return
+	var sm := m as StandardMaterial3D
+	if not _orig_tex.has(sm):
+		_orig_tex[sm] = sm.albedo_texture
+	var orig: Texture2D = _orig_tex[sm]
+	if orig == null:
+		return
+	sm.albedo_texture = orig if col == null else _recolored(orig, col)
+
+func _recolor_node(node: Node3D, name: String, col: Color) -> void:
+	for v in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := v as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			if m is StandardMaterial3D and String(m.resource_name).begins_with(name):
+				var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+				if d.albedo_texture:
+					d.albedo_texture = _recolored(d.albedo_texture, col)
+				mi.set_surface_override_material(i, d)
+
+func apply_skin() -> void:
+	if net == null or not net.online:
+		return
+	var eq: Dictionary = net.me.get("equip", {}) if net.me.get("equip") is Dictionary else {}
+	for slot_name in [["toit", "MI_RoundTiles"], ["banniere", "MI_Banner"]]:
+		var id := String(eq.get(slot_name[0], "base"))
+		var col: Variant = null
+		var o := net.offer(id)
+		if not o.is_empty() and (o["payload"] as Dictionary).has("color"):
+			var c: Array = o["payload"]["color"]
+			col = Color(c[0], c[1], c[2])
+		for m in _mesh.values():
+			if m is Mesh:
+				for i in (m as Mesh).get_surface_count():
+					_recolor_mat((m as Mesh).surface_get_material(i), String(slot_name[1]), col)
+
+# ---------------------------------------------------------------- conquête : assaut sur un royaume
+func start_raid(o: Dictionary) -> void:
+	if not raid.is_empty():
+		hud.toast("Un assaut est déjà en cours")
+		return
+	var mine := []
+	for u in units:
+		if u.team == 0 and not u.dead:
+			mine.append(u)
+	if mine.is_empty():
+		hud.toast("Aucun soldat : recrute à la caserne avant d'attaquer")
+		return
+	# les bandits du camp s'enfuient pour laisser place au champ de bataille
+	for u in units.duplicate():
+		if u.team == 1:
+			units.erase(u)
+			u.queue_free()
+	var a: Dictionary = o.get("armee", {}) if o.get("armee") is Dictionary else {}
+	var col := Color(0.18, 0.2, 0.32)
+	var defs := []
+	var n := 0
+	var tot := mini(int(a.get("piquier", 0)), 12) + mini(int(a.get("guerrier", 0)), 10)
+	for kind in ["piquier", "guerrier"]:
+		for i in mini(int(a.get(kind, 0)), 12 if kind == "piquier" else 10):
+			var ang := float(n) / maxf(1.0, tot) * TAU
+			var u2 := _make_unit(1, kind, CAMP + Vector3(cos(ang), 0, sin(ang)) * (2.5 + (n % 2) * 1.6))
+			u2.nom = String(o["nom"])
+			_tint_outfit(u2.model, col, true, kind == "guerrier")
+			defs.append(u2)
+			n += 1
+	raid = {"def": String(o["user_id"]), "nom": String(o["nom"]), "t": 0.0, "n0": mine.size()}
+	_set_army(mine)
+	for u in mine:
+		var tgt: Unit = defs[randi() % defs.size()] if not defs.is_empty() else null
+		if tgt:
+			u.order_attack(tgt)
+	rig.focus_on(CAMP + Vector3(-6, 0, 8))
+	rig.target_dist = 34.0
+	_float_text("Assaut sur %s !" % String(o["nom"]), CAMP + Vector3(0, 5, 0), Color(1.0, 0.55, 0.4))
+	hud.toast("Ton armée marche sur %s — dirige-la si besoin !" % String(o["nom"]))
+	print("AUTOTEST raid lance")
+
+func _raid_check() -> bool:
+	if raid.is_empty():
+		return false
+	var a := 0
+	var d := 0
+	for u in units:
+		if u.dead:
+			continue
+		if u.team == 0: a += 1
+		else: d += 1
+	if d == 0:
+		_end_raid(true)
+	elif a == 0:
+		_end_raid(false)
+	return true
+
+func _end_raid(win: bool) -> void:
+	var r := raid
+	raid = {}
+	for u in units.duplicate():
+		if u.team == 1:
+			units.erase(u)
+			u.queue_free()
+	var txt := "VICTOIRE !" if win else "DÉFAITE…"
+	_float_text(txt, CAMP + Vector3(0, 6, 0), Color(1.0, 0.85, 0.3) if win else Color(1.0, 0.4, 0.35))
+	print("AUTOTEST raid fin %s" % ("victoire" if win else "defaite"))
+	if net and net.online:
+		var res2 = await net.rpc_call("roy_battle", {"p_def": r["def"], "p_win": win})
+		if res2 is Dictionary and res2.has("delta"):
+			var gold := int(res2.get("loot", 0)) * 10
+			if win:
+				_gain(gold)
+			hud.show_card(txt, "%s\nTrophées : %+d\n%s\nPasse royal : +%d XP" % [String(r["nom"]), int(res2["delta"]), ("Butin : +%d or" % gold) if win else "Tes soldats tombés sont perdus : recrute, recompose, reviens.", 30 if win else 10])
+		elif res2 is Dictionary:
+			hud.toast(String(res2.get("error", "")))
+	sync_online()

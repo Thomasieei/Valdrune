@@ -209,7 +209,7 @@ func _build_bar() -> void:
 	hb.offset_top = -d - 34.0
 	hb.offset_bottom = -34.0
 	root.add_child(hb)
-	for it in [["village", "Village"], ["armee", "Armée"], ["peuple", "Peuple"], ["savoir", "Savoir"], ["carte", "Carte"]]:
+	for it in [["village", "Village"], ["armee", "Armée"], ["peuple", "Peuple"], ["savoir", "Savoir"], ["carte", "Conquête"]]:
 		var b := _medallion(String(it[0]), String(it[1]), d, 104.0)
 		var nm: String = it[1]
 		var sl: String = it[0]
@@ -551,3 +551,20 @@ func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45, live := false, portrait :=
 	we.environment = env
 	w.add_child(we)
 	return vp.get_texture()
+
+signal shop_pressed
+
+func add_shop_button() -> void:
+	## Boutique : médaillon doré qui « respire » en haut à droite, à gauche du bouton Vue.
+	var b := _medallion("boutique", "Boutique", 104.0, 84.0)
+	b.anchor_left = 1.0
+	b.anchor_right = 1.0
+	b.offset_left = -196.0 - 52.0
+	b.offset_right = -196.0 + 52.0
+	b.offset_top = 112.0 - 62.0
+	b.offset_bottom = 112.0 + 42.0
+	b.pressed.connect(func() -> void: shop_pressed.emit())
+	root.add_child(b)
+	var t := create_tween().set_loops()
+	t.tween_property(b, "modulate", Color(1.25, 1.15, 0.9), 0.9).set_trans(Tween.TRANS_SINE)
+	t.tween_property(b, "modulate", Color.WHITE, 0.9).set_trans(Tween.TRANS_SINE)
