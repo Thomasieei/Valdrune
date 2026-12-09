@@ -85,6 +85,8 @@ func _process(dt: float) -> void:
 	if dead:
 		return
 	# cible automatique : l'ennemi le plus proche à portée de vue
+	if target != null and not is_instance_valid(target):
+		target = null
 	if (target == null or target.dead) and move_to == null:
 		target = world.nearest_enemy(self, 25.0 if engage else aggro)
 		if target == null:
@@ -149,7 +151,7 @@ func hit(dmg: float, from: Unit) -> void:
 		return
 	hp -= dmg
 	world.float_damage(self, int(round(dmg)))
-	if target == null and from != null and not from.dead:
+	if target == null and from != null and is_instance_valid(from) and not from.dead:
 		target = from
 	_draw_bar()
 	if hp <= 0.0:

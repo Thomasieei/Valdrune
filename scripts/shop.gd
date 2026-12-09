@@ -281,7 +281,7 @@ func _action(o: Dictionary) -> Button:
 	var kind := String(o["kind"])
 	if kind == "cosmetic" and (net.owns(id) or (id == "ban_or" and net.owns("ban_or"))):
 		var slot := String((o["payload"] as Dictionary).get("slot", ""))
-		var on := String((net.me.get("equip", {}) as Dictionary).get(slot, "")) == id
+		var on := str((net.me.get("equip", {}) as Dictionary).get(slot, "")) == id
 		var b := _btn("Équipé" if on else "Équiper", Color(0.2, 0.42, 0.7), 24)
 		b.disabled = on
 		b.pressed.connect(func() -> void: _do(func(): return await net.rpc_call("roy_equip", {"p_slot": slot, "p_offer": id}), "Apparence appliquée !"))
@@ -366,7 +366,7 @@ func _tab_une() -> void:
 	dd.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	dv.add_child(dd)
 	var today := Time.get_date_string_from_system(true)
-	var done := String(net.me.get("last_daily", "")) == today
+	var done := str(net.me.get("last_daily", "")) == today
 	var db := _btn("Revenez demain" if done else "Récupérer", GREEN, 26)
 	db.disabled = done
 	db.pressed.connect(func() -> void: _do(func(): return await net.rpc_call("roy_daily"), "+%d gemmes !" % (40 if prem else 20)))
@@ -517,7 +517,7 @@ func _tab_adversaires() -> void:
 		cv.add_theme_constant_override("separation", 6)
 		c.add_child(cv)
 		var eq: Dictionary = o.get("equip", {}) if o.get("equip") is Dictionary else {}
-		var ic := _icon(world.shop_icon(String(eq.get("banniere", "ban_rouge"))), 170)
+		var ic := _icon(world.shop_icon(str(eq.get("banniere", "ban_rouge"))), 170)
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cv.add_child(ic)
 		var t := _label(String(o["nom"]), 26, GOLD)

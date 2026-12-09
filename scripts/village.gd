@@ -3050,8 +3050,7 @@ func _restore(d: Dictionary) -> void:
 		for so in soldats.duplicate():
 			var u: Unit = so.get("unit")
 			if u:
-				units.erase(u)
-				u.queue_free()
+				_remove_unit(u)
 		soldats.clear()
 		var n := 0
 		for kind in ["piquier", "guerrier"]:
@@ -3282,7 +3281,7 @@ func apply_skin() -> void:
 		return
 	var eq: Dictionary = net.me.get("equip", {}) if net.me.get("equip") is Dictionary else {}
 	for slot_name in [["toit", "MI_RoundTiles"], ["banniere", "MI_Banner"]]:
-		var id := String(eq.get(slot_name[0], "base"))
+		var id := str(eq.get(slot_name[0], "base"))
 		var col: Variant = null
 		var o := net.offer(id)
 		if not o.is_empty() and (o["payload"] as Dictionary).has("color"):
@@ -3308,8 +3307,7 @@ func start_raid(o: Dictionary) -> void:
 	# les bandits du camp s'enfuient pour laisser place au champ de bataille
 	for u in units.duplicate():
 		if u.team == 1:
-			units.erase(u)
-			u.queue_free()
+			_remove_unit(u)
 	var a: Dictionary = o.get("armee", {}) if o.get("armee") is Dictionary else {}
 	var col := Color(0.18, 0.2, 0.32)
 	var defs := []
@@ -3356,8 +3354,7 @@ func _end_raid(win: bool) -> void:
 	raid = {}
 	for u in units.duplicate():
 		if u.team == 1:
-			units.erase(u)
-			u.queue_free()
+			_remove_unit(u)
 	var txt := "VICTOIRE !" if win else "DÉFAITE…"
 	_float_text(txt, CAMP + Vector3(0, 6, 0), Color(1.0, 0.85, 0.3) if win else Color(1.0, 0.4, 0.35))
 	print("AUTOTEST raid fin %s" % ("victoire" if win else "defaite"))
@@ -3377,3 +3374,12 @@ func _wt(sec: float) -> Signal:
 	if DisplayServer.get_name() == "headless":
 		sec = minf(sec, 1.5)
 	return get_tree().create_timer(sec, true, false, true).timeout
+
+func _remove_unit(u: Unit) -> void:
+	u.dead = true
+	u.visible = false
+	u.set_process(false)
+	u.set_physics_process(false)
+	units.erase(u)
+	army_sel.erase(u)
+	get_tree().create_timer(30.0).timeout.connect(u.queue_free)
