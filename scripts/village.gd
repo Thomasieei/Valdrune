@@ -3254,8 +3254,12 @@ func _recolor_mat(m: Material, name: String, col: Variant) -> void:
 	var orig: Texture2D = _orig_tex[sm]
 	if name == "MI_Banner":
 		# tissu : teinte unie, plus franche qu'une recoloration de texture
+		if not _orig_tex.has("vc_%d" % sm.get_instance_id()):
+			_orig_tex["vc_%d" % sm.get_instance_id()] = sm.vertex_color_use_as_albedo
 		sm.albedo_texture = orig if col == null else null
 		sm.albedo_color = Color.WHITE if col == null else (col as Color)
+		# le tissu est teinté par couleurs de sommets (rouge) : on les ignore pour la nouvelle couleur
+		sm.vertex_color_use_as_albedo = bool(_orig_tex["vc_%d" % sm.get_instance_id()]) if col == null else false
 		return
 	if orig == null:
 		return
@@ -3273,6 +3277,7 @@ func _recolor_node(node: Node3D, name: String, col: Color) -> void:
 				if name == "MI_Banner":
 					d.albedo_texture = null
 					d.albedo_color = col
+					d.vertex_color_use_as_albedo = false
 				elif d.albedo_texture:
 					d.albedo_texture = _recolored(d.albedo_texture, col)
 				mi.set_surface_override_material(i, d)
