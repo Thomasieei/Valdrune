@@ -2870,13 +2870,34 @@ func _autotest_lot1() -> void:
 			break
 		await get_tree().create_timer(2.0, true, false, true).timeout
 	print("AUTOTEST en ligne %s gemmes=%s" % [net.online, str(net.me.get("gems", "?"))])
-	for t in ["une", "gemmes", "apparence", "passe"]:
+	if not net.online:
+		# l'émulateur n'a pas internet : on affiche les vraies réponses du serveur obtenues par le runner
+		var dir := "/storage/emulated/0/Android/data/fr.thomas.royaumes/files/"
+		var me = JSON.parse_string(FileAccess.get_file_as_string(dir + "mock_me.json"))
+		var cat = JSON.parse_string(FileAccess.get_file_as_string(dir + "mock_cat.json"))
+		if me is Dictionary and cat is Array:
+			me["gems"] = 1460
+			me["pass_xp"] = 640
+			net.catalog = cat
+			net.online = true
+			net._set_me(me)
+			var opp = JSON.parse_string(FileAccess.get_file_as_string(dir + "mock_opp.json"))
+			if opp is Array:
+				shop._opponents = opp
+			var top = JSON.parse_string(FileAccess.get_file_as_string(dir + "mock_top.json"))
+			if top is Array:
+				shop._top = top
+			print("AUTOTEST maquette chargee")
+	shop._opponents = shop._opponents
+	for t in ["une", "gemmes", "apparence", "passe", "classement"]:
 		shop.open("boutique", t)
 		await get_tree().create_timer(3.0, true, false, true).timeout
 		print("AUTOTEST vue boutique_%s" % t)
 		await get_tree().create_timer(40.0, true, false, true).timeout
-	await net.rpc_call("roy_daily")
-	await net.rpc_call("roy_buy", {"p_offer": "toit_bleu"})
+	var eq: Dictionary = net.me.get("equip", {}) if net.me.get("equip") is Dictionary else {}
+	eq["toit"] = "toit_bleu"
+	eq["banniere"] = "ban_bleu"
+	net.me["equip"] = eq
 	apply_skin()
 	shop.open("conquete", "adversaires")
 	await get_tree().create_timer(6.0, true, false, true).timeout
