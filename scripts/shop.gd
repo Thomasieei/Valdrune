@@ -495,16 +495,14 @@ func _load_top() -> void:
 			_render()
 
 func _tab_adversaires() -> void:
-	var v := VBoxContainer.new()
-	v.size = _content.size
-	v.add_theme_constant_override("separation", 12)
-	_content.add_child(v)
-	v.add_child(_label("Mes trophées : %d · Rang %d · Puissance %d" % [int(net.me.get("trophees", 0)), int(net.me.get("rang", 0)), world.power()], 26, GOLD))
+	var hl := _label("Mes trophées : %d · Rang %d · Puissance %d" % [int(net.me.get("trophees", 0)), int(net.me.get("rang", 0)), world.power()], 26, GOLD)
+	_content.add_child(hl)
 	var sc := ScrollContainer.new()
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	sc.custom_minimum_size = Vector2(_content.size.x, 480)
-	v.add_child(sc)
+	sc.position = Vector2(0, 52)
+	sc.size = Vector2(_content.size.x, 490)
+	_content.add_child(sc)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 20)
 	sc.add_child(hb)

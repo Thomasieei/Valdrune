@@ -23,3 +23,4 @@ post /rest/v1/rpc/roy_me '{}' > emu/mock_me.json
 curl -s -m 20 "$U/rest/v1/royaumes_catalog?select=*&order=sort" -H "apikey: $K" -H "Authorization: Bearer $T" > emu/mock_cat.json
 cp /tmp/opp.json emu/mock_opp.json
 post /rest/v1/rpc/roy_top '{}' > emu/mock_top.json
+post /rest/v1/rpc/roy_delete_me "{}" > /dev/null

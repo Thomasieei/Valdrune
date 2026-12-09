@@ -3230,10 +3230,16 @@ func _recolored(orig: Texture2D, col: Color) -> Texture2D:
 			return orig
 	img.convert(Image.FORMAT_RGBA8)
 	img.resize(256, 256, Image.INTERPOLATE_BILINEAR)
+	# luminosité moyenne : la nouvelle couleur garde le relief du tissu ou des tuiles sans s'assombrir
+	var avg := 0.0
+	for y in range(0, 256, 4):
+		for x in range(0, 256, 4):
+			avg += img.get_pixel(x, y).get_luminance()
+	avg = maxf(avg / 4096.0, 0.05)
 	for y in 256:
 		for x in 256:
 			var c := img.get_pixel(x, y)
-			var l := c.get_luminance() * 1.9
+			var l := c.get_luminance() / avg * 0.82
 			img.set_pixel(x, y, Color(minf(col.r * l, 1.0), minf(col.g * l, 1.0), minf(col.b * l, 1.0), c.a))
 	var t := ImageTexture.create_from_image(img)
 	_tex_cache[key] = t
