@@ -963,7 +963,7 @@ func put_tree(path: String, xf: Transform3D) -> void:
 	trees.append({"path": path, "idx": (_scatter[path] as Array).size() - 1, "pos": xf.origin, "wood": 40})
 
 func _autotest() -> bool:
-	return FileAccess.file_exists("/storage/emulated/0/Android/data/fr.thomas.royaumes/files/autotest") or FileAccess.file_exists("user://autotest")
+	return FileAccess.file_exists("/storage/emulated/0/Android/data/fr.thomas.royaumes/files/autotest") or FileAccess.file_exists("user://autotest") or OS.get_environment("ROYAUMES_AUTOTEST") == "1"
 
 func _game_ready() -> void:
 	for k in res.keys():
@@ -2807,10 +2807,10 @@ func _autotest_lot1() -> void:
 	pass
 	for k in res.keys():
 		res[k] = 5000 if k != "pieces" else 0
-	await get_tree().create_timer(2.0, true, false, true).timeout
+	await _wt(2.0)
 	_on_bar("village")
 	print("AUTOTEST vue menu")
-	await get_tree().create_timer(4.0, true, false, true).timeout
+	await _wt(4.0)
 	hud.close_build_menu()
 	var plan := [["archerie", Vector3(-22, 0, 30)], ["ecurie", Vector3(-36, 0, 32)], ["scierie", Vector3(-24, 0, 46)], ["taverne", Vector3(10, 0, 30)],
 		["marche", Vector3(10, 0, 46)], ["arene", Vector3(-6, 0, 58)], ["champ", Vector3(26, 0, 46)], ["champ", Vector3(36, 0, 46)]]
@@ -2838,7 +2838,7 @@ func _autotest_lot1() -> void:
 	rig.focus_on(Vector3(-22, 0, 32))
 	rig.target_dist = 30.0; rig.dist = 30.0
 	print("AUTOTEST vue chantiers")
-	await get_tree().create_timer(4.0, true, false, true).timeout
+	await _wt(4.0)
 	for s in sites:
 		if not s.done:
 			s.add_work(9999.0)
@@ -2856,19 +2856,19 @@ func _autotest_lot1() -> void:
 				rig.focus_on((m[1] as Site).global_position + Vector3(0, 0, 1))
 				rig.target_dist = float(v[1]); rig.dist = float(v[1])
 				break
-		await get_tree().create_timer(2.0, true, false, true).timeout
+		await _wt(2.0)
 		print("AUTOTEST vue %s" % v[0])
-		await get_tree().create_timer(40.0, true, false, true).timeout
+		await _wt(40.0)
 	rig.focus_on(Vector3(-22, 0, 19))
 	rig.target_dist = 26.0; rig.dist = 26.0
-	await get_tree().create_timer(2.0, true, false, true).timeout
+	await _wt(2.0)
 	print("AUTOTEST vue remparts")
-	await get_tree().create_timer(40.0, true, false, true).timeout
+	await _wt(40.0)
 	# boutique et conquête (le compte invité se connecte au démarrage)
 	for i in 30:
 		if net.online:
 			break
-		await get_tree().create_timer(2.0, true, false, true).timeout
+		await _wt(2.0)
 	print("AUTOTEST en ligne %s gemmes=%s" % [net.online, str(net.me.get("gems", "?"))])
 	if not net.online:
 		# l'émulateur n'a pas internet : on affiche les vraies réponses du serveur obtenues par le runner
@@ -2891,27 +2891,27 @@ func _autotest_lot1() -> void:
 	shop._opponents = shop._opponents
 	for t in ["une", "gemmes", "apparence", "passe", "classement"]:
 		shop.open("boutique", t)
-		await get_tree().create_timer(3.0, true, false, true).timeout
+		await _wt(3.0)
 		print("AUTOTEST vue boutique_%s" % t)
-		await get_tree().create_timer(40.0, true, false, true).timeout
+		await _wt(40.0)
 	var eq: Dictionary = net.me.get("equip", {}) if net.me.get("equip") is Dictionary else {}
 	eq["toit"] = "toit_bleu"
 	eq["banniere"] = "ban_bleu"
 	net.me["equip"] = eq
 	apply_skin()
 	shop.open("conquete", "adversaires")
-	await get_tree().create_timer(6.0, true, false, true).timeout
+	await _wt(6.0)
 	print("AUTOTEST vue conquete")
-	await get_tree().create_timer(40.0, true, false, true).timeout
+	await _wt(40.0)
 	shop.visible = false
 	rig.focus_on(Vector3(-4, 0, 8))
 	rig.target_dist = 30.0; rig.dist = 30.0
-	await get_tree().create_timer(3.0, true, false, true).timeout
+	await _wt(3.0)
 	print("AUTOTEST vue toits_bleus")
-	await get_tree().create_timer(40.0, true, false, true).timeout
+	await _wt(40.0)
 	if not shop._opponents.is_empty():
 		start_raid(shop._opponents[0])
-		await get_tree().create_timer(10.0, true, false, true).timeout
+		await _wt(10.0)
 		print("AUTOTEST vue raid")
 
 # ================================================================== EN LIGNE : compte, sauvegarde, boutique, apparence, conquête
@@ -3252,6 +3252,11 @@ func _recolor_mat(m: Material, name: String, col: Variant) -> void:
 	if not _orig_tex.has(sm):
 		_orig_tex[sm] = sm.albedo_texture
 	var orig: Texture2D = _orig_tex[sm]
+	if name == "MI_Banner":
+		# tissu : teinte unie, plus franche qu'une recoloration de texture
+		sm.albedo_texture = orig if col == null else null
+		sm.albedo_color = Color.WHITE if col == null else (col as Color)
+		return
 	if orig == null:
 		return
 	sm.albedo_texture = orig if col == null else _recolored(orig, col)
@@ -3265,7 +3270,10 @@ func _recolor_node(node: Node3D, name: String, col: Color) -> void:
 			var m := mi.mesh.surface_get_material(i)
 			if m is StandardMaterial3D and String(m.resource_name).begins_with(name):
 				var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-				if d.albedo_texture:
+				if name == "MI_Banner":
+					d.albedo_texture = null
+					d.albedo_color = col
+				elif d.albedo_texture:
 					d.albedo_texture = _recolored(d.albedo_texture, col)
 				mi.set_surface_override_material(i, d)
 
@@ -3363,3 +3371,9 @@ func _end_raid(win: bool) -> void:
 		elif res2 is Dictionary:
 			hud.toast(String(res2.get("error", "")))
 	sync_online()
+
+func _wt(sec: float) -> Signal:
+	# en test sans écran (CI), on enchaîne vite
+	if DisplayServer.get_name() == "headless":
+		sec = minf(sec, 1.5)
+	return get_tree().create_timer(sec, true, false, true).timeout

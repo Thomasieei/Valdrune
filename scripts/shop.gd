@@ -509,6 +509,7 @@ func _tab_adversaires() -> void:
 	if _opponents.is_empty():
 		hb.add_child(_label("Recherche d'adversaires…", 26))
 		return
+	print("AUTOTEST adversaires %d" % _opponents.size())
 	for o in _opponents:
 		var c := _card(290, Color(0.85, 0.35, 0.25))
 		c.custom_minimum_size.y = 470
@@ -532,6 +533,7 @@ func _tab_adversaires() -> void:
 		var od: Dictionary = o
 		b.pressed.connect(_attack.bind(od))
 		cv.add_child(b)
+		hb.add_child(c)
 
 func _tab_classement() -> void:
 	var sc := ScrollContainer.new()

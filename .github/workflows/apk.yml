@@ -30,6 +30,9 @@ jobs:
           godot --headless --path . --import || true
           godot --headless --path . --quit-after 300 2>&1 | tee run.log || true
           if grep -E "SCRIPT ERROR|Parse Error" run.log; then exit 1; fi
+          ROYAUMES_AUTOTEST=1 timeout 400 godot --headless --path . 2>&1 | tee auto.log || true
+          grep -E "AUTOTEST|SCRIPT ERROR|ERROR" auto.log | head -80
+          if grep -E "SCRIPT ERROR" auto.log; then exit 1; fi
       - name: Export APK
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android/studio.keystore
