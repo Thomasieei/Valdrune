@@ -8,7 +8,7 @@ adb shell settings put global hide_error_dialogs 1
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r out/test.apk
 bash tools/api_test.sh > emu/api.txt 2>&1
-for f in me cat opp top; do adb push emu/mock_$f.json $D/mock_$f.json; done
+for f in me cat opp top; do adb push emu/mock_$f.json $D/mock_$f.json || (sleep 2; adb push emu/mock_$f.json $D/mock_$f.json); done; adb shell ls -l $D
 adb shell mkdir -p $D && adb shell touch $D/autotest
 adb logcat -c
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1
