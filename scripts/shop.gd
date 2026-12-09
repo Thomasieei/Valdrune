@@ -179,6 +179,7 @@ func open(m: String, t: String) -> void:
 	mode = m
 	tab = t
 	visible = true
+	move_to_front()
 	_gems_lbl.text = str(int(net.me.get("gems", 0))) if net.online else "—"
 	_title.text = "BOUTIQUE ROYALE" if mode == "boutique" else "CONQUÊTE"
 	for c in _tabs_box.get_children():
