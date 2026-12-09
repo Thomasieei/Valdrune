@@ -2930,7 +2930,7 @@ func _small(t: Texture2D) -> Texture2D:
 	return gem_small
 
 func go_online() -> void:
-	var nom := "Royaume de " + ["Valdrune", "Aldric", "Bréval", "Montclair", "Hautval", "Corbel"][randi() % 6]
+	var nom := "Royaume de " + String(["Valdrune", "Aldric", "Bréval", "Montclair", "Hautval", "Corbel"][randi() % 6])
 	var ok := await net.connect_game(nom)
 	if not ok:
 		return
