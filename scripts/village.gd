@@ -3210,8 +3210,8 @@ func _add_mesh(root: Node3D, path: String, xf: Transform3D) -> void:
 
 func _banner_node(col: Variant) -> Node3D:
 	var node := _node_of([[P % "Banner_1", Transform3D()], [P % "Banner_1_Cloth", Transform3D()]])
-	if col != null:
-		_recolor_node(node, "MI_Banner", col)
+	# sans couleur choisie : le rouge du royaume, indépendant de l'apparence équipée par le joueur
+	_recolor_node(node, "MI_Banner", col if col != null else Color(0.62, 0.12, 0.1))
 	return node
 
 # ---------------------------------------------------------------- apparence : recoloration des tuiles et des bannières
