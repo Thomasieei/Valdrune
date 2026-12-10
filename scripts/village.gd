@@ -2860,6 +2860,7 @@ func _autotest_lot1() -> void:
 		res[k] = 5000 if k != "pieces" else 0
 	await _wt(2.0)
 	print("AUTOTEST vue village")
+	_count_draws()
 	await _wt(30.0)
 	_on_bar("village")
 	print("AUTOTEST vue menu")
@@ -3441,3 +3442,23 @@ func _remove_unit(u: Unit) -> void:
 	units.erase(u)
 	army_sel.erase(u)
 	get_tree().create_timer(30.0).timeout.connect(u.queue_free)
+
+func _count_draws() -> void:
+	var by := {}
+	for n in find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		if not g.is_visible_in_tree():
+			continue
+		var owner_kind := "monde"
+		var q: Node = g.get_parent()
+		while q and q != self:
+			if q is Villager: owner_kind = "villageois"; break
+			if q is Unit: owner_kind = "soldat"; break
+			if q is Site: owner_kind = "chantier"; break
+			if q is SubViewport: owner_kind = "icone"; break
+			q = q.get_parent()
+		if owner_kind == "monde" and g.get_parent() != self:
+			owner_kind = "monde/" + str(g.get_parent().get_class())
+		var key := owner_kind + (" MMI" if g is MultiMeshInstance3D else "") + (" ombre" if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else "")
+		by[key] = int(by.get(key, 0)) + 1
+	print("AUTOTEST dessins ", by)
