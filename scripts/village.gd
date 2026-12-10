@@ -68,8 +68,13 @@ func _env() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.38
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.tonemap_exposure = 0.86
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.02
+	env.tonemap_white = 5.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.86, 0.84, 0.76)
 	env.fog_density = 0.0016
@@ -86,8 +91,11 @@ func _env() -> void:
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 70.0
-	sun.shadow_blur = 1.2
+	sun.directional_shadow_max_distance = 55.0
+	sun.directional_shadow_split_1 = 0.25
+	sun.shadow_blur = 1.6
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
 	add_child(sun)
 
 # ------------------------------------------------------------------ sol peint
@@ -169,15 +177,29 @@ void fragment(){
 	float m = texture(mask, uv).r;
 	float n1 = texture(noise, wp.xz * 0.018).r;
 	float n2 = texture(noise, wp.xz * 0.11 + 0.37).r;
+	float n3 = texture(noise, wp.xz * 0.6 + 0.13).r;
+	float n4 = texture(noise, wp.xz * 2.3 + 0.51).r;
+	// herbe : grandes nappes de teinte + grain fin façon brins
 	vec3 g = mix(grass_c, mix(grass_a, grass_b, smoothstep(0.35, 0.75, n1)), smoothstep(0.2, 0.6, n2));
-	// plaques d'herbe sèche et de terre claire pour casser l'uniformité
+	g *= 0.9 + 0.2 * n3;
+	g *= 0.93 + 0.14 * smoothstep(0.3, 0.7, n4);
 	float dry = smoothstep(0.62, 0.8, texture(noise, wp.xz * 0.009 + 0.71).r);
-	g = mix(g, vec3(0.62, 0.56, 0.32), dry * 0.55);
+	g = mix(g, vec3(0.6, 0.55, 0.32), dry * 0.5);
+	// terre battue : deux tons, ornières plus sombres, petits cailloux clairs
 	float edge = smoothstep(0.25, 0.75, m + (n2 - 0.5) * 0.45);
-	vec3 d = dirt * (0.85 + n2 * 0.3);
-	ALBEDO = mix(g, d, edge);
+	vec3 d = mix(dirt * 0.78, dirt * 1.12 + vec3(0.03, 0.02, 0.0), smoothstep(0.3, 0.7, n3));
+	d *= 0.9 + 0.18 * n4;
+	float rut = smoothstep(0.55, 0.6, texture(noise, vec2(wp.x * 0.05, wp.z * 0.9)).r) * (1.0 - smoothstep(0.55, 0.62, texture(noise, vec2(wp.x * 0.05, wp.z * 0.9)).r));
+	d *= 1.0 - rut * 0.12;
+	float peb = smoothstep(0.78, 0.82, texture(noise, wp.xz * 3.1 + 0.29).r);
+	d = mix(d, vec3(0.66, 0.62, 0.55), peb * 0.6 * edge);
+	// bordure : terre plus sombre et humide là où l'herbe s'arrête
+	float rim = edge * (1.0 - edge) * 4.0;
+	vec3 c = mix(g, d, edge);
+	c *= 1.0 - rim * 0.16;
+	ALBEDO = c;
 	ROUGHNESS = 0.95;
-	SPECULAR = 0.2;
+	SPECULAR = 0.15;
 }
 """
 	var mat := ShaderMaterial.new()
@@ -2809,6 +2831,8 @@ func _autotest_lot1() -> void:
 	for k in res.keys():
 		res[k] = 5000 if k != "pieces" else 0
 	await _wt(2.0)
+	print("AUTOTEST vue village")
+	await _wt(30.0)
 	_on_bar("village")
 	print("AUTOTEST vue menu")
 	await _wt(4.0)

@@ -14,7 +14,7 @@ adb logcat -c
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1
 cap() { adb exec-out screencap -p > "emu/$1.png"; }
 sleep 15; cap 00_chargement
-for v in remparts boutique_une boutique_gemmes boutique_apparence boutique_passe boutique_classement conquete toits_bleus raid; do
+for v in village remparts boutique_une conquete raid; do
   for i in $(seq 1 90); do adb logcat -d | grep -q "AUTOTEST vue $v" && break; sleep 4; done
   sleep 25; cap "vue_$v"
 done
