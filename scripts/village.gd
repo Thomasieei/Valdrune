@@ -188,11 +188,11 @@ void fragment(){
 	// terre battue : deux tons, ornières plus sombres, petits cailloux clairs
 	float edge = smoothstep(0.25, 0.75, m + (n2 - 0.5) * 0.45);
 	vec3 d = mix(dirt * 0.78, dirt * 1.12 + vec3(0.03, 0.02, 0.0), smoothstep(0.3, 0.7, n3));
-	d *= 0.9 + 0.18 * n4;
+	d *= 0.95 + 0.08 * n4;
 	float rut = smoothstep(0.55, 0.6, texture(noise, vec2(wp.x * 0.05, wp.z * 0.9)).r) * (1.0 - smoothstep(0.55, 0.62, texture(noise, vec2(wp.x * 0.05, wp.z * 0.9)).r));
 	d *= 1.0 - rut * 0.12;
 	float peb = smoothstep(0.78, 0.82, texture(noise, wp.xz * 3.1 + 0.29).r);
-	d = mix(d, vec3(0.66, 0.62, 0.55), peb * 0.6 * edge);
+	d = mix(d, vec3(0.62, 0.58, 0.5), peb * 0.35 * edge);
 	// bordure : terre plus sombre et humide là où l'herbe s'arrête
 	float rim = edge * (1.0 - edge) * 4.0;
 	vec3 c = mix(g, d, edge);
