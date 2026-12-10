@@ -11,6 +11,7 @@ var done := false
 var radius := 3.0
 var footprint := Rect2()
 var pieces: Array[MeshInstance3D] = []
+var _bar_px := -1
 var shown := 0
 var props: Array[Node3D] = []
 var pad: MeshInstance3D
@@ -90,6 +91,40 @@ func add_work(dt: float) -> void:
 		props.clear()
 		bar.visible = false
 		finished.emit(self)
+		if not kind in ["mur", "palissade"]:
+			call_deferred("_merge")
+
+## Bâtiment terminé : toutes ses pièces fusionnées en un seul maillage (une poignée d'appels de dessin au lieu de dizaines).
+func _merge() -> void:
+	var groups := {}
+	for p in pieces:
+		if not is_instance_valid(p) or not p.visible or p.mesh == null:
+			continue
+		var xf := p.transform
+		for i in p.mesh.get_surface_count():
+			var mat: Material = p.get_surface_override_material(i)
+			if mat == null:
+				mat = p.mesh.surface_get_material(i)
+			if not groups.has(mat):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				groups[mat] = st
+			(groups[mat] as SurfaceTool).append_from(p.mesh, i, xf)
+	if groups.is_empty():
+		return
+	var am := ArrayMesh.new()
+	for mat in groups.keys():
+		var st: SurfaceTool = groups[mat]
+		st.set_material(mat)
+		st.commit(am)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	add_child(mi)
+	for p in pieces:
+		if is_instance_valid(p):
+			p.queue_free()
+	pieces.clear()
+	pieces.append(mi)
 
 func progress() -> float:
 	return clampf(work / work_needed, 0.0, 1.0)
@@ -103,7 +138,11 @@ func _refresh() -> void:
 		var tw := create_tween()
 		tw.tween_property(p, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		shown += 1
-	# dessin de la barre
+	# dessin de la barre : seulement quand elle avance d'un pixel (éviter un envoi de texture à chaque image)
+	var px := int(154 * progress())
+	if px == _bar_px:
+		return
+	_bar_px = px
 	bar_img.fill(Color(0, 0, 0, 0))
 	bar_img.fill_rect(Rect2i(0, 0, 160, 22), Color(0.97, 0.78, 0.33))
 	bar_img.fill_rect(Rect2i(3, 3, 154, 16), Color(0.1, 0.11, 0.18))

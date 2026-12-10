@@ -491,15 +491,36 @@ func set_icon(slot: String, tex: Texture2D) -> void:
 	if _icons.has(slot):
 		(_icons[slot] as TextureRect).texture = tex
 
+var _live: Array[SubViewport] = []
+var _live_timer: Timer
+var _live_i := 0
+
+func _live_tick() -> void:
+	if _live.is_empty():
+		return
+	_live_i = (_live_i + 1) % _live.size()
+	var vp := _live[_live_i]
+	if is_instance_valid(vp):
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
 func icon3d(node: Node3D, yaw := 0.7, pitch := -0.45, live := false, portrait := false) -> Texture2D:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(160, 160)
 	vp.transparent_bg = true
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_4X
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_ONCE
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	vp.size = Vector2i(200, 200)
 	add_child(vp)
+	if live:
+		# portraits animés : redessinés tour à tour quelques fois par seconde, pas à chaque image
+		_live.append(vp)
+		if _live_timer == null:
+			_live_timer = Timer.new()
+			_live_timer.wait_time = 0.08
+			_live_timer.autostart = true
+			_live_timer.timeout.connect(_live_tick)
+			add_child(_live_timer)
 	var w := Node3D.new()
 	vp.add_child(w)
 	w.add_child(node)

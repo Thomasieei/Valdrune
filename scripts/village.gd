@@ -71,10 +71,7 @@ func _env() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.02
 	env.tonemap_white = 5.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
+	env.glow_enabled = false
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.86, 0.84, 0.76)
 	env.fog_density = 0.0016
@@ -91,7 +88,7 @@ func _env() -> void:
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 55.0
+	sun.directional_shadow_max_distance = 48.0
 	sun.directional_shadow_split_1 = 0.25
 	sun.shadow_blur = 1.6
 	sun.shadow_bias = 0.04
@@ -259,31 +256,54 @@ func clear_decor(r: Rect2) -> void:
 			if r.has_point(Vector2(o.x, o.z)):
 				mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3.ONE * 0.001), o - Vector3(0, 5, 0)))
 
+var _mm_idx := {}
+
 func _flush() -> void:
+	## Décor statique en MultiMesh découpés en carrés de 24 m : le moteur n'affiche que les carrés visibles.
 	for path in _scatter.keys():
 		var m := mesh(path)
 		if m == null:
 			continue
 		var xs: Array = _scatter[path]
 		var big: bool = path.contains("/village/") or path.contains("Tree") or path.contains("Pine") or path.contains("Rock_")
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = m
-		mm.instance_count = xs.size()
-		if not (path.contains("/village/") or path.contains("Tree") or path.contains("Pine")):
-			_decor_mm.append(mm)
+		var decor: bool = not (path.contains("/village/") or path.contains("Tree") or path.contains("Pine"))
+		var cells := {}
 		for k in xs.size():
-			mm.set_instance_transform(k, xs[k])
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if big else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var o: Vector3 = (xs[k] as Transform3D).origin
+			var key := Vector2i(floori(o.x / 24.0), floori(o.z / 24.0))
+			if not cells.has(key):
+				cells[key] = []
+			(cells[key] as Array).append(k)
+		var map: Array = []
+		map.resize(xs.size())
+		var mat: Material = null
 		if path.contains("Bush_Common") and m.get_surface_count() > 0 and m.surface_get_material(0) is StandardMaterial3D:
 			# le buisson du pack utilise le feuillage rouge d'automne : on lui donne le feuillage vert des arbres
 			var bm: StandardMaterial3D = (m.surface_get_material(0) as StandardMaterial3D).duplicate()
 			bm.albedo_texture = load("res://assets/q/nature/Leaves_NormalTree_C.png")
-			mi.material_override = bm
-		add_child(mi)
-		_mm_of[path] = mm
+			mat = bm
+		for key in cells.keys():
+			var ids: Array = cells[key]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = m
+			mm.instance_count = ids.size()
+			for j in ids.size():
+				mm.set_instance_transform(j, xs[ids[j]])
+				map[ids[j]] = [mm, j]
+			if decor:
+				_decor_mm.append(mm)
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if big else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if not big:
+				# herbes et fleurs : invisibles de loin, personne ne les voit à cette distance
+				mi.visibility_range_end = 70.0
+			if mat:
+				mi.material_override = mat
+			add_child(mi)
+		_mm_idx[path] = map
+		_mm_of[path] = true
 
 func free_spot(x: float, z: float, margin := 0.0) -> bool:
 	for r in blocked:
@@ -941,7 +961,7 @@ func _process(dt: float) -> void:
 		perf_t = 0.0
 		var fps := int(Engine.get_frames_per_second())
 		hud.set_info("%d images/s" % fps)
-		print("PERF fps=%d" % fps)
+		print("PERF fps=%d cpu_ms=%.1f appels=%d objets=%d noeuds=%d" % [fps, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 
 # ================================================================== JEU : ressources, construction, ordres
 const BUILDS := {
@@ -1061,9 +1081,9 @@ func chop_tree(t: Dictionary, n: int) -> int:
 		return 0
 	var take := mini(n, int(t["wood"]))
 	t["wood"] = int(t["wood"]) - take
-	if int(t["wood"]) <= 0 and _mm_of.has(t["path"]):
-		var mm: MultiMesh = _mm_of[t["path"]]
-		mm.set_instance_transform(int(t["idx"]), Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
+	if int(t["wood"]) <= 0 and _mm_idx.has(t["path"]):
+		var ref: Array = (_mm_idx[t["path"]] as Array)[int(t["idx"])]
+		(ref[0] as MultiMesh).set_instance_transform(int(ref[1]), Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
 		put_stump(t["pos"])
 	return take
 
@@ -2510,10 +2530,17 @@ func _field_visual(f: Dictionary) -> void:
 		var gold := Color(1.25, 0.95, 0.38)
 		(f["mat"] as StandardMaterial3D).albedo_color = gold if st == 2 else green.lerp(gold, float(f["grow"]) * 0.8)
 
+var _field_t := 0.0
+
 func _field_process(dt: float) -> void:
+	_field_t += dt
+	if _field_t < 0.5:
+		return
+	var step := _field_t
+	_field_t = 0.0
 	for f in fields:
 		if int(f["stage"]) == 1:
-			f["grow"] = minf(1.0, float(f["grow"]) + dt / 50.0)
+			f["grow"] = minf(1.0, float(f["grow"]) + step / 50.0)
 			if float(f["grow"]) >= 1.0:
 				f["stage"] = 2
 			_field_visual(f)
@@ -2559,6 +2586,7 @@ func farm_tick(v: Villager, dt: float) -> void:
 				_field_visual(f)
 		1:
 			f["grow"] = minf(1.0, float(f["grow"]) + dt / 120.0)
+			return
 		2:
 			f["work"] = float(f["work"]) + dt
 			if float(f["work"]) >= 8.0:

@@ -14,6 +14,9 @@ var speed := 2.2
 var aggro := 9.0
 var engage := false       # ordre d'attaque : poursuit le combat jusqu'au dernier ennemi proche
 var target: Unit = null
+var _seek_t := 0.0
+var _sep := Vector3.ZERO
+var _sep_t := 0.0
 var move_to = null         # Vector3 ou null
 var path: Array[Vector3] = []
 var home_pos := Vector3.ZERO
@@ -87,13 +90,15 @@ func _process(dt: float) -> void:
 	# cible automatique : l'ennemi le plus proche à portée de vue
 	if target != null and not is_instance_valid(target):
 		target = null
-	if (target == null or target.dead) and move_to == null:
+	_seek_t -= dt
+	if (target == null or target.dead) and move_to == null and _seek_t <= 0.0:
+		_seek_t = 0.3 + randf() * 0.1
 		target = world.nearest_enemy(self, 25.0 if engage else aggro)
 		if target == null:
 			engage = false
-		if target == null and team == 1 and global_position.distance_to(home_pos) > 1.5:
-			_walk_to(home_pos, dt)
-			return
+	if (target == null or target.dead) and move_to == null and team == 1 and global_position.distance_to(home_pos) > 1.5:
+		_walk_to(home_pos, dt)
+		return
 	if target != null and target.dead:
 		target = null
 	if target != null:
@@ -123,7 +128,11 @@ func _process(dt: float) -> void:
 func _walk_to(p: Vector3, dt: float) -> void:
 	var d := p - global_position
 	d.y = 0
-	var sep: Vector3 = world.separation(self)
+	_sep_t -= dt
+	if _sep_t <= 0.0:
+		_sep_t = 0.15
+		_sep = world.separation(self)
+	var sep: Vector3 = _sep
 	var v := d.normalized() * speed + sep
 	global_position += v * dt
 	_face(global_position + d, dt)
