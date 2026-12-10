@@ -1,0 +1,26 @@
+== join
+{"nom": "Test automatique", "gems": 60, "rang": 18, "armee": {"piquier": 6, "guerrier": 2}, "equip": {}, "owned": [], "is_bot": false, "pass_xp": 0, "user_id": "dfaf222d-daeb-465b-a894-3a4bf00561bd", "trophees": 1000, "puissance": 0, "last_daily": null, "updated_at": "2026-12-10T09:13:51.848738+00:00", "last_attack": null, "pass_premium": false, "shield_until": null}
+== daily
+{"nom": "Test automatique", "gems": 80, "rang": 18, "armee": {"piquier": 6, "guerrier": 2}, "equip": {}, "owned": [], "is_bot": false, "pass_xp": 50, "user_id": "dfaf222d-daeb-465b-a894-3a4bf00561bd",
+== daily2 (doit refuser)
+{"code":"P0001","details":null,"hint":null,"message":"Deja recupere aujourd'hui"}
+== buy toit_bleu (250, doit refuser : 80 gemmes)
+{"code":"P0001","details":null,"hint":null,"message":"Gemmes insuffisantes"}
+== buy ban_bleu (120, doit refuser)
+{"code":"P0001","details":null,"hint":null,"message":"Gemmes insuffisantes"}
+== opponents
+[{"nom": "Royaume de Valdrune", "armee": {"piquier": 6, "guerrier": 0}, "equip": {}, "is_bot": false, "user_id": "36fa4658-791f-4262-a12d-3aac9e097e71", "trophees": 990, "puissance": 310}, {"nom": "Royaume de Hautval", "armee": {"piquier": 0, "guerrier": 0}, "equip": {}, "is_bot": false, "user_id": 
+== battle win
+{"nom": "Test automatique", "gems": 80, "loot": 10, "rang": 6, "armee": {"piquier": 6, "guerrier": 2}, "delta": 20, "equip": {}, "owned": [], "is_bot": false, "pass_xp": 80, "user_id": "dfaf222d-daeb-465b-a894-3a4bf00561bd", "trophees": 1020, "puissance": 0, "last_daily": "2026-12-10", "updated_at":
+== battle trop tot (doit refuser)
+{"code":"P0001","details":null,"hint":null,"message":"Tes troupes se reposent"}
+== top
+[{"moi": false, "nom": "Empire d'Ostreval", "is_bot": true, "trophees": 1400, "puissance": 1150}, {"moi": false, "nom": "Royaume de Thorval", "is_bot": true, "trophees": 1260, "puissance": 900}, {"moi": false, "nom": "Principauté d'Isel", "is_bot": true, "trophees": 1180, "puissance": 780}, {"moi":
+== pass niv1
+{"code":"P0001","details":null,"hint":null,"message":"Niveau non atteint"}
+== pay status
+{"ready":false}
+== pay checkout
+{"error":"Paiement par carte bientôt disponible","ready":false}
+== tricherie : écrire ses gemmes (doit refuser)
+{"code":"22P02","details":null,"hint":null,"message":"invalid input syntax for type uuid: \"0\""}

@@ -1,0 +1,60 @@
+12-10 09:15:14.063  4485  4565 I godot   : AUTOTEST vue chantiers
+12-10 09:15:18.615  4485  4565 I godot   : AUTOTEST portail pose
+12-10 09:15:19.327  4485  4565 I godot   : AUTOTEST vue remparts
+12-10 09:15:32.270  4485  4565 I godot   : PERF fps=1 cpu_ms=7134.3 appels=1059 objets=1227 noeuds=1956
+12-10 09:15:43.654  4485  4565 I godot   : PERF fps=1 cpu_ms=3738.6 appels=1065 objets=1233 noeuds=1956
+12-10 09:15:56.333  4485  4565 I godot   : PERF fps=1 cpu_ms=2146.8 appels=1067 objets=1235 noeuds=1956
+12-10 09:16:10.578  4485  4565 I godot   : PERF fps=1 cpu_ms=3493.3 appels=1064 objets=1232 noeuds=1945
+12-10 09:16:24.181  4485  4565 I godot   : PERF fps=1 cpu_ms=2738.0 appels=1061 objets=1195 noeuds=1945
+12-10 09:16:34.978  4485  4565 I godot   : PERF fps=1 cpu_ms=2680.7 appels=1061 objets=1195 noeuds=1945
+12-10 09:16:45.612  4485  4565 I godot   : PERF fps=1 cpu_ms=2800.2 appels=1061 objets=1195 noeuds=1945
+12-10 09:16:56.445  4485  4565 I godot   : PERF fps=1 cpu_ms=2693.4 appels=1061 objets=1195 noeuds=1945
+12-10 09:17:07.865  4485  4565 I godot   : PERF fps=1 cpu_ms=2721.7 appels=1061 objets=1195 noeuds=1945
+12-10 09:17:21.664  4485  4565 I godot   : PERF fps=1 cpu_ms=5827.4 appels=1061 objets=1195 noeuds=1945
+12-10 09:17:29.541  4485  4565 I godot   : PERF fps=1 cpu_ms=2481.3 appels=1058 objets=1192 noeuds=1945
+12-10 09:17:29.545  4485  4565 I godot   : AUTOTEST en ligne false gemmes=?
+12-10 09:17:29.584  4485  4565 I godot   : AUTOTEST maquette chargee
+12-10 09:17:35.060  4485  4565 I godot   : AUTOTEST vue boutique_une
+12-10 09:17:40.737  4485  4565 I godot   : PERF fps=1 cpu_ms=257.0 appels=1138 objets=1858 noeuds=2037
+12-10 09:17:54.297  4485  4565 I godot   : PERF fps=1 cpu_ms=5123.4 appels=1136 objets=1856 noeuds=2037
+12-10 09:18:02.981  4485  4565 I godot   : PERF fps=1 cpu_ms=331.5 appels=1136 objets=1856 noeuds=2037
+12-10 09:18:15.989  4485  4565 I godot   : PERF fps=1 cpu_ms=281.3 appels=1136 objets=1856 noeuds=2037
+12-10 09:18:21.366  4485  4565 I godot   : AUTOTEST vue boutique_gemmes
+12-10 09:18:27.578  4485  4565 I godot   : PERF fps=1 cpu_ms=3553.9 appels=1127 objets=1659 noeuds=2069
+12-10 09:18:39.752  4485  4565 I godot   : PERF fps=1 cpu_ms=165.3 appels=1127 objets=1659 noeuds=2069
+12-10 09:18:50.624  4485  4565 I godot   : PERF fps=1 cpu_ms=273.8 appels=1127 objets=1659 noeuds=2069
+12-10 09:19:04.290  4485  4565 I godot   : PERF fps=2 cpu_ms=5178.3 appels=1127 objets=1659 noeuds=2069
+12-10 09:19:07.562  4485  4565 I godot   : AUTOTEST vue boutique_apparence
+12-10 09:19:16.127  4485  4565 I godot   : PERF fps=1 cpu_ms=5616.0 appels=1148 objets=1852 noeuds=2337
+12-10 09:19:27.540  4485  4565 I godot   : PERF fps=1 cpu_ms=232.4 appels=1148 objets=1852 noeuds=2337
+12-10 09:19:35.934  4485  4565 I godot   : PERF fps=1 cpu_ms=2710.9 appels=1148 objets=1852 noeuds=2337
+12-10 09:19:49.365  4485  4565 I godot   : PERF fps=1 cpu_ms=5073.4 appels=1148 objets=1852 noeuds=2337
+12-10 09:19:52.482  4485  4565 I godot   : AUTOTEST vue boutique_passe
+12-10 09:19:57.848  4485  4565 I godot   : PERF fps=1 cpu_ms=2632.4 appels=1223 objets=2085 noeuds=2645
+12-10 09:20:08.768  4485  4565 I godot   : PERF fps=2 cpu_ms=2756.4 appels=1223 objets=2085 noeuds=2645
+12-10 09:20:19.353  4485  4565 I godot   : PERF fps=1 cpu_ms=2824.4 appels=1223 objets=2085 noeuds=2645
+12-10 09:20:31.055  4485  4565 I godot   : PERF fps=1 cpu_ms=685.8 appels=1223 objets=2085 noeuds=2645
+12-10 09:20:38.644  4485  4565 I godot   : AUTOTEST vue boutique_classement
+12-10 09:20:41.178  4485  4565 I godot   : PERF fps=1 cpu_ms=2560.3 appels=1164 objets=1968 noeuds=2430
+12-10 09:20:51.452  4485  4565 I godot   : PERF fps=1 cpu_ms=2557.3 appels=1164 objets=1968 noeuds=2430
+12-10 09:20:51.455  4485  4565 I godot   : AUTOTEST net /rest/v1/rpc/roy_top result=0 code=401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function roy_top"}
+12-10 09:21:02.318  4485  4565 I godot   : PERF fps=1 cpu_ms=3074.3 appels=1164 objets=1968 noeuds=2428
+12-10 09:21:12.426  4485  4565 I godot   : PERF fps=1 cpu_ms=153.4 appels=1164 objets=1968 noeuds=2428
+12-10 09:21:20.481  4485  4565 I godot   : AUTOTEST adversaires 6
+12-10 09:21:23.293  4485  4565 I godot   : PERF fps=1 cpu_ms=297.3 appels=1144 objets=2068 noeuds=2327
+12-10 09:21:28.476  4485  4565 I godot   : AUTOTEST vue conquete
+12-10 09:21:35.956  4485  4565 I godot   : PERF fps=1 cpu_ms=4905.3 appels=1145 objets=2069 noeuds=2327
+12-10 09:21:36.293  4485  4565 I godot   : AUTOTEST net /rest/v1/rpc/roy_sync result=0 code=401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function roy_sync"}
+12-10 09:21:46.331  4485  4565 I godot   : PERF fps=1 cpu_ms=165.7 appels=1148 objets=2072 noeuds=2325
+12-10 09:21:46.333  4485  4565 I godot   : AUTOTEST net /rest/v1/rpc/roy_opponents result=0 code=401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function roy_opponents"}
+12-10 09:21:57.312  4485  4565 I godot   : PERF fps=1 cpu_ms=3288.7 appels=1142 objets=2066 noeuds=2323
+12-10 09:22:05.465  4485  4565 I godot   : PERF fps=1 cpu_ms=2511.4 appels=1116 objets=2040 noeuds=2323
+12-10 09:22:15.242  4485  4565 I godot   : PERF fps=1 cpu_ms=2142.4 appels=1145 objets=1282 noeuds=2323
+12-10 09:22:15.243  4485  4565 I godot   : AUTOTEST vue toits_bleus
+12-10 09:22:26.925  4485  4565 I godot   : PERF fps=1 cpu_ms=2434.7 appels=1145 objets=1282 noeuds=2323
+12-10 09:22:36.917  4485  4565 I godot   : PERF fps=1 cpu_ms=2526.2 appels=1148 objets=1285 noeuds=2323
+12-10 09:22:46.510  4485  4565 I godot   : PERF fps=1 cpu_ms=152.3 appels=1145 objets=1282 noeuds=2323
+12-10 09:22:56.291  4485  4565 I godot   : PERF fps=1 cpu_ms=2352.7 appels=1148 objets=1285 noeuds=2323
+12-10 09:22:59.003  4485  4565 I godot   : AUTOTEST raid lance
+12-10 09:23:07.926  4485  4565 I godot   : AUTOTEST vue raid
+12-10 09:23:20.297  4485  4565 I godot   : PERF fps=1 cpu_ms=6066.8 appels=729 objets=1211 noeuds=2432
