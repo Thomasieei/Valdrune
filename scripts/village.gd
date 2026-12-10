@@ -270,7 +270,7 @@ func _flush() -> void:
 		var cells := {}
 		for k in xs.size():
 			var o: Vector3 = (xs[k] as Transform3D).origin
-			var key := Vector2i(floori(o.x / 24.0), floori(o.z / 24.0))
+			var key := Vector2i(floori(o.x / 48.0), floori(o.z / 48.0))
 			if not cells.has(key):
 				cells[key] = []
 			(cells[key] as Array).append(k)
@@ -527,6 +527,7 @@ func make_soldier(kind: String) -> Node3D:
 		"piquier":
 			# lance dressée : pointe vers le haut quand le bras pend
 			_grip(sk, "hand_r", _spear_mesh(), Transform3D(Basis(Vector3.RIGHT, PI), Vector3(0, 0.06, 0.03)))
+	_slim_shadows(p)
 	return p
 
 func _soldiers() -> void:
@@ -875,6 +876,7 @@ func make_person(outfit: String, male: bool, hair := -1) -> Node3D:
 	root.set_meta("ap", ap)
 	for mi2 in root.find_children("*", "MeshInstance3D", true, false):
 		(mi2 as MeshInstance3D).visibility_range_end = 120.0
+	_slim_shadows(root)
 	return root
 
 func _play(p: Node3D, anim: String, speed := 1.0, rand_seek := true) -> void:
@@ -3462,3 +3464,16 @@ func _count_draws() -> void:
 		var key := owner_kind + (" MMI" if g is MultiMeshInstance3D else "") + (" ombre" if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else "")
 		by[key] = int(by.get(key, 0)) + 1
 	print("AUTOTEST dessins ", by)
+
+## Personnage : seule la tenue (la plus grosse pièce) projette une ombre ; cheveux, yeux, tête et armes non.
+func _slim_shadows(root: Node3D) -> void:
+	var best: GeometryInstance3D = null
+	var bv := -1.0
+	for n in root.find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		var v := g.get_aabb().get_volume()
+		if v > bv:
+			bv = v
+			best = g
+	for n in root.find_children("*", "GeometryInstance3D", true, false):
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if n == best else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
